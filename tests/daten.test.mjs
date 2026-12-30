@@ -57,3 +57,9 @@ test("Offline-Liste enthält jede Datei der App",()=>{
   const sw=readFileSync(new URL("../sw.js",import.meta.url),"utf8");
   for(const o of ["js","css","icons","fonts"])for(const f of readdirSync(new URL("../"+o,import.meta.url)))if(!f.endsWith(".txt"))assert.ok(sw.includes('"'+o+"/"+f+'"'),o+"/"+f);
 });
+test("Freie Einheit ohne Plan übersteht die Sicherung und steht in der CSV",()=>{
+  const d=beispiel();d.einheiten[0].plan=null;d.einheiten[0].code="Frei";
+  const p=sicherungPruefen(JSON.parse(JSON.stringify(sicherungBauen(d,"1"))));
+  assert.deepEqual(p.fehler,[]);assert.ok(p.ok);
+  assert.ok(csvBauen(d).includes("Frei"));
+});

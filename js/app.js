@@ -117,6 +117,18 @@ function last(ex,vid,st){
   }
   return fremd;
 }
+/* Beim spontanen Hinzufügen die Variante vorwählen, die zuletzt gemacht wurde, möglichst im selben Studio */
+function zuletztVariante(ex){
+  const st=state.session.st;let sonst=null;
+  for(const s of state.log)for(const it of s.items){
+    if(it.ex!==ex||!it.sets.length)continue;
+    const v=va(ex,it.sets[it.sets.length-1].vid);
+    if(v.aus)continue;
+    if(s.st===st)return v.id;
+    if(!sonst)sonst=v.id;
+  }
+  return sonst;
+}
 function prefill(it,idx){
   const kind=kindOf(it.ex,it.vid);
   if(idx<it.sets.length&&it.sets[idx].vid===it.vid)return it.sets[idx].v.slice();
@@ -179,6 +191,7 @@ function libGroups(q){
 function allCats(){const out=CATS.slice();Object.keys(state.stamm.ex).forEach(function(id){const c=X(id).cat;if(out.indexOf(c)<0)out.push(c);});return out;}
 
 /* ---------- Ansichten: Training ---------- */
+const FREI="Frei";
 function vWillkommen(){
   const h='<div class="lead"><div><h1>Trainingslog</h1><p>Deine Daten bleiben auf diesem Gerät.</p></div></div>'+
     '<div class="card pad"><p><b>Startdatei oder Sicherung vorhanden?</b> Sie bringt Übungen, Pläne und letzte Werte mit.</p><button class="btn pri" data-a="datei">Datei einspielen</button></div>'+
@@ -205,6 +218,7 @@ function vStart(){
     const d=planLastDate(p),n=d?daysSince(d):null;
     h+='<button class="plan" data-a="plan" data-id="'+esc(p.id)+'"><span class="code">'+esc(p.code)+'</span><span class="info"><span class="top"><span class="nm">'+esc(p.name)+'</span><span class="chip'+(n!=null&&n>=21?" mark":"")+'">'+(n==null?"neu":agoText(n))+'</span></span><span class="mt">'+plural(p.items.length,"Übung","Übungen")+(d?" · zuletzt "+dShort(d):"")+"</span></span>"+planMix(p)+"</button>";
   });
+  h+='<button class="row simple two solo" data-a="plan" data-id=""><span class="tile plus" aria-hidden="true">+</span><span class="nm">Freie Einheit</span><span class="vl">Ohne Plan starten und Übungen unterwegs dazunehmen</span></button>';
   return {hd:"",main:h,ft:tabs("start")};
 }
 function rowItem(it,i){
@@ -219,7 +233,7 @@ function rowItem(it,i){
 }
 function vSession(){
   const s=state.session;
-  const h='<div class="card">'+s.items.map(rowItem).join("")+'<button class="row simple add" data-a="add"><span class="tile plus" aria-hidden="true">+</span><span class="nm">Übung hinzufügen</span></button></div>';
+  const h=(s.items.length?"":'<div class="card pad"><p>Noch keine Übung. Nimm dazu, was du gerade machst.</p></div>')+'<div class="card">'+s.items.map(rowItem).join("")+'<button class="row simple add" data-a="add"><span class="tile plus" aria-hidden="true">+</span><span class="nm">Übung hinzufügen</span></button></div>';
   return {hd:bar("tab",s.code+(s.alt?" · "+dNum(s.d):""),{t:s.alt?"verlauf":"start",clock:!s.alt}),main:h,ft:'<div class="act"><button class="btn pri" data-a="finish">'+(s.alt?"Änderung prüfen":"Einheit abschließen")+"</button></div>"};
 }
 function vExercise(){
@@ -758,9 +772,11 @@ function setStudio(id){
 
 /* ---------- Aktionen ---------- */
 function startPlan(id){
-  const p=planById(id);if(!p)return;
+  /* Ohne Plan beginnt eine freie Einheit: leer, Übungen kommen während des Trainings dazu. */
+  const p=id?planById(id):{id:null,code:FREI,items:[]};if(!p)return;
   state.session={id:uid(),d:todayISO(),plan:p.id,code:p.code,st:state.ui.studioId,start:Date.now(),lastSet:null,note:"",items:p.items.map(function(a){return {ex:a[0],vid:a[1],status:"open",sets:[],note:"",ord:null};})};
   state.cur=null;state.edit=null;state.scroll=0;saveSession();go("session");
+  if(!id)pickSheet("session");
 }
 function updateMirror(){
   const m=$("#mirror");if(!m)return;
@@ -862,7 +878,7 @@ const AKTION={
       sheetRender=true;toast(e.name+" hinzugefügt.");return;
     }
     closeSheet();
-    state.session.items.push({ex:id,vid:firstActive(e).id,status:"open",sets:[],note:"",ord:null});
+    state.session.items.push({ex:id,vid:zuletztVariante(id)||firstActive(e).id,status:"open",sets:[],note:"",ord:null});
     state.scroll=$("#main").scrollTop;state.cur=state.session.items.length-1;state.edit=null;saveSession();go("exercise");
   },
   "var-more":varMoreSheet,
@@ -899,7 +915,7 @@ const AKTION={
   "plan-create":function(b,u){
     const code=$("#np-code").value.trim(),name=$("#np-name").value.trim();
     if(!code){toast("Bitte ein Kürzel eintragen.");return;}
-    if(state.stamm.plans.some(function(p){return planCodes(p).indexOf(code)>=0;})){toast("Dieses Kürzel gibt es schon, vielleicht im Archiv.");return;}
+    if(code===FREI||state.stamm.plans.some(function(p){return planCodes(p).indexOf(code)>=0;})){toast("Dieses Kürzel gibt es schon, vielleicht im Archiv.");return;}
     const p={id:uid(),code:code,name:name||code,items:[]};
     state.stamm.plans.push(p);u.planId=p.id;saveStamm();closeSheet();go("planEdit");
   },
@@ -970,7 +986,7 @@ document.addEventListener("change",function(ev){
     if(t.id==="plan-code"){
       const c=t.value.trim();
       if(!c||c===p.code){t.value=p.code;return;}
-      if(state.stamm.plans.some(function(x){return x!==p&&planCodes(x).indexOf(c)>=0;})){toast("Dieses Kürzel gibt es schon.");t.value=p.code;return;}
+      if(c===FREI||state.stamm.plans.some(function(x){return x!==p&&planCodes(x).indexOf(c)>=0;})){toast("Dieses Kürzel gibt es schon.");t.value=p.code;return;}
       p.alias=(p.alias||[]).filter(function(x){return x!==c;}).concat([p.code]);p.code=c;$("#pe-title").textContent=c;
     }else{p.name=t.value.trim()||p.code;t.value=p.name;}
     saveStamm();

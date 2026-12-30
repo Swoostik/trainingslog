@@ -111,6 +111,14 @@ with sync_playwright() as pw:
     q.click('[data-a="rec-kurve"]'); ok("Vom Rekord zur Kurve", q.input_value("#stat-key") == "bankdruecken/kh"); q.click('.tab[data-t="start"]'); q.click('[data-a="resume"]'); q.click('[data-a="open"] >> nth=0')
     q.uncheck("#warm"); q.fill("#feld-gewicht", "40"); q.click('[data-a="save"]'); warte(q, "document.querySelector('#toast').textContent==='Neuer Rekord: 40 × 12'"); ok("Rekordhinweis beim Speichern", q.locator(".sr.saved .prm").count() == 1)
     q.click('#hd .back'); q.click('[data-a="finish"]'); q.click('[data-a="discard-ask"]'); q.click('[data-a="discard"]'); q.click('[data-a="tab"][data-t="settings"]'); q.wait_for_timeout(200)
+    # Freie Einheit
+    q.click('#hd .back'); q.click('[data-a="plan"][data-id=""]'); q.wait_for_selector("#pick-q"); ok("Freie Einheit öffnet gleich die Auswahl", True)
+    q.click('#sheet [data-a="sheet-close"]'); ok("Leere freie Einheit erklärt sich", "Noch keine Übung" in T(q, "#main")); q.click('[data-a="add"]'); q.click('#pick-list [data-ex="rudern"]')
+    ok("Freie Einheit: zuletzt gemachte Variante ist vorgewählt", q.locator('.vchip[aria-pressed="true"]').inner_text() == "Kabel breit")
+    q.fill("#feld-gewicht", "35"); q.click('[data-a="save"]'); q.click('[data-a="done"]'); q.click('[data-a="finish"]'); q.click('[data-a="end"]'); q.click('#sheet [data-a="sheet-close"]')
+    q.click('.tab[data-t="verlauf"]'); ok("Freie Einheit steht im Verlauf", "Frei" in T(q, "#main") and q.locator('[data-a="einheit"]').count() == 4); q.click('.tab[data-t="start"]'); q.click('[data-a="plan"][data-id=""]'); q.click('#pick-list [data-ex="rudern"]')
+    ok("Freie Einheit: Vorwerte aus der letzten Einheit", q.input_value("#feld-gewicht") == "35"); q.screenshot(path=str(tmp / "frei.png")); q.click('#hd .back'); q.click('[data-a="finish"]'); q.click('[data-a="discard-ask"]'); q.click('[data-a="discard"]')
+    q.click('[data-a="tab"][data-t="settings"]')
     # Offline
     bereit(q); c2.set_offline(True); srv_alt = web.rename(tmp / "weg"); q.reload(); q.wait_for_selector("#hd h1"); q.click('#hd .back'); q.click(".plan"); q.click('[data-a="open"] >> nth=0'); q.click('[data-a="save"]'); q.wait_for_selector(".sr.saved")
     ok("Flugmodus-Test: Start und Erfassung ohne Netz", q.locator(".sr.saved").count() == 1); ok("Schriften ohne Netz", q.evaluate("document.fonts.ready.then(()=>document.fonts.check('700 20px Poppins')&&[...document.fonts].every(f=>f.status!=='error'))"))
