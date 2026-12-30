@@ -2,11 +2,14 @@
 import {WT,KINDS,UNIT,STEPS,EQS,EQ_LOCAL,EQ_DEF,VAR_DEF,CATS,CHEV,clone,esc,nf,uid,parseNum,iso,todayISO,dt,dNum,dShort,dFull,daysSince,agoText,norm,hit,clock,sign,plural,fmtSet,fmtSets,icon} from "./basis.js";
 import {KAT,KATX} from "./katalog.js";
 import * as db from "./db.js";
-import {sicherungBauen,sicherungPruefen,zaehlen,csvBauen,dateinamen} from "./daten.js";
+import {sicherungBauen,sicherungPruefen,zaehlen,csvBauen,dateinamen,zusammenfuehren} from "./daten.js";
+import {reihen,rekorde,neueRekorde,reihenSchluessel,schluesselTeile,kennzahlen,kennzahl,zeitraum} from "./statistik.js";
+import {barChart,lineChart,bindCharts} from "./diagramme.js";
 
 const $=function(s){return document.querySelector(s);};
 /* log: abgeschlossene Einheiten. session: laufende Einheit oder eine aus dem Verlauf, die gerade geändert wird (dann mit alt:true). */
 let state={view:"start",cur:null,edit:null,scroll:0,session:null,log:[],geraete:[],stamm:{ex:{},plans:[],studios:[]},ui:{},meta:{}};
+let auswertung=null;
 let version="",inked=null,lastView=null,saveTimer=null,toastTimer=null,sheetRender=false,wartend=null,sperre=null,neuerWorker=null,dauerhaft=null;
 
 /* ---------- Speichern. Jeder Fehler wird laut angezeigt, nie verschluckt. ---------- */
@@ -31,7 +34,7 @@ function stammListen(){
   return {uebungen:Object.keys(state.stamm.ex).map(function(id){return Object.assign({id:id},clone(state.stamm.ex[id]));}),
     plaene:state.stamm.plans.map(function(p,i){return Object.assign(clone(p),{pos:i});}),studios:clone(state.stamm.studios),geraete:clone(state.geraete)};
 }
-function saveStamm(){return sichere(db.ersetzen(stammListen()),"Übungen und Pläne");}
+function saveStamm(){auswertung=null;return sichere(db.ersetzen(stammListen()),"Übungen und Pläne");}
 function uebernehmen(d){
   const ex={};
   d.uebungen.forEach(function(e){const x=clone(e);delete x.id;ex[e.id]=x;});
@@ -157,7 +160,7 @@ function bar(back,title,opt){
   return '<div class="bar"><button class="back" data-a="'+back+'"'+(opt.t?' data-t="'+opt.t+'"':"")+' aria-label="Zurück">'+CHEV+"</button><h1"+(opt.id?' id="'+opt.id+'"':"")+">"+esc(title)+"</h1>"+(opt.clock?'<span class="uhr">Dauer <span data-uhr></span></span>':"")+"</div>";
 }
 function tabs(a){
-  const T=[["start","Training","hantel"],["plans","Pläne","liste"],["lib","Übungen","maschine"],["verlauf","Verlauf","uhr"]];
+  const T=[["start","Training","hantel"],["plans","Pläne","liste"],["lib","Übungen","maschine"],["verlauf","Verlauf","uhr"],["stats","Statistik","balken"]];
   return '<nav class="tabs" aria-label="Bereiche">'+T.map(function(t){
     return '<button class="tab" data-a="tab" data-t="'+t[0]+'"'+(t[0]===a?' aria-current="page"':"")+">"+icon(t[2])+'<span class="tl">'+t[1]+"</span></button>";
   }).join("")+"</nav>";
@@ -209,7 +212,7 @@ function rowItem(it,i){
   const st=it.status==="skipped"?"skipped":it.status==="done"?"done":it.sets.length?"run":"open";
   const nr=it.ord?" · Nr. "+it.ord:"",pill=st==="skipped"?"ausgelassen":st==="done"?"fertig"+nr:st==="run"?"läuft"+nr:"offen";
   let line;
-  if(it.sets.length)line='<span class="vl today">'+(state.session.alt?"":"heute ")+esc(fmtOs(it.ex,it.sets))+"</span>";
+  if(it.sets.length)line='<span class="vl today">'+(state.session.alt?"":"heute ")+esc(fmtOs(it.ex,it.sets))+(rekordSaetze(it).length?" "+RK:"")+"</span>";
   else if(st==="skipped")line='<span class="vl">nicht gemacht</span>';
   else line='<span class="vl">'+(L?"zuletzt "+esc(fmtSets(kindOf(it.ex,it.vid),L.sets))+(L.other?" · "+esc(studio(L.st).name):""):"noch keine Werte")+"</span>";
   return '<button class="row '+st+'" data-a="open" data-i="'+i+'"><span class="tile"'+mg(it.ex)+'>'+icon(v.eq)+'</span><span class="nm">'+esc(exName(it.ex))+' <span class="va">'+esc(v.name)+'</span></span><span class="pill">'+pill+"</span>"+line+"</button>";
@@ -230,14 +233,14 @@ function vExercise(){
     h+='<div class="card pad"><p>Heute ausgelassen.</p><button class="btn" data-a="unskip">Doch machen</button></div>';
     return {hd:hd,main:h,ft:'<div class="act"><button class="btn pri" data-a="list">Zur Übungsliste</button></div>'};
   }
-  const sel=state.edit!=null?state.edit:n,rows=Math.max(L?L.sets.length:0,n+1),aw='<small class="aw">Aufw.</small>';
+  const sel=state.edit!=null?state.edit:n,rows=Math.max(L?L.sets.length:0,n+1),aw='<small class="aw">Aufw.</small>',pr=rekordSaetze(it);
   h+='<div class="sets"><div class="sr head"><span>Satz</span><span>zuletzt'+(L?" · "+dShort(L.d):"")+"</span><span>"+(s.alt?dNum(s.d):"heute")+"</span></div>";
   for(let i=0;i<rows;i++){
     const z=L&&L.sets[i]?esc(fmtSet(kind,L.sets[i]))+(L.warm[i]?" "+aw:""):"";
     if(i===sel)h+='<div class="sr now"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h" id="mirror"></span></div>';
     else if(i<n){
       const o=it.sets[i];
-      h+='<button class="sr saved'+(inked===i?" inked":"")+'" data-a="edit" data-i="'+i+'" aria-label="Satz '+(i+1)+' ändern"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h">'+esc(fmtO(it.ex,o))+(o.w?" "+aw:"")+(o.vid!==it.vid?" <small>"+esc(va(it.ex,o.vid).name)+"</small>":"")+"</span></button>";
+      h+='<button class="sr saved'+(inked===i?" inked":"")+'" data-a="edit" data-i="'+i+'" aria-label="Satz '+(i+1)+' ändern"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h">'+esc(fmtO(it.ex,o))+(o.w?" "+aw:"")+(pr.indexOf(i)>=0?" "+RK:"")+(o.vid!==it.vid?" <small>"+esc(va(it.ex,o.vid).name)+"</small>":"")+"</span></button>";
     }else h+='<div class="sr"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h"></span></div>';
   }
   h+="</div>";
@@ -260,7 +263,8 @@ function vFinish(){
   h+='<div class="card">'+s.items.map(function(it){
     const kind=kindOf(it.ex,it.vid),L=last(it.ex,it.vid,s.st);
     let dl="";
-    if(it.sets.length&&kind==="wr"&&L&&!L.other){
+    if(rekordSaetze(it).length)dl='<span class="chip mark">Rekord</span>';
+    else if(it.sets.length&&kind==="wr"&&L&&!L.other){
       const a=Math.max.apply(null,it.sets.filter(function(o){return o.vid===it.vid;}).map(function(o){return o.v[0];})),b=Math.max.apply(null,L.sets.map(function(q){return q[0];}));
       if(isFinite(a)&&isFinite(b))dl='<span class="chip">'+sign(a-b)+" kg</span>";
     }
@@ -269,7 +273,7 @@ function vFinish(){
   }).join("")+"</div>";
   h+='<div class="notewrap"><label class="sec" for="notiz-einheit">Notiz zur Einheit</label><input class="note" id="notiz-einheit" type="text" autocomplete="off" placeholder="z. B. wenig geschlafen" value="'+esc(s.note||"")+'"></div>';
   h+='<div class="form two gleich"><div class="fl"><label for="einheit-datum">Datum</label><input class="inp" id="einheit-datum" type="date" max="'+todayISO()+'" value="'+esc(s.d)+'"></div><div class="fl"><span class="lab">Studio</span><button class="inp knopf" data-a="studio">'+esc(studio(s.st).name)+"</button></div></div>";
-  h+='<p class="fine">Rechts steht der Unterschied im höchsten Gewicht zum letzten Mal. Volumen ist Gewicht × Wiederholungen, bei „pro Seite“ doppelt, ohne Aufwärmsätze.</p>';
+  h+='<p class="fine">Rechts steht ein neuer Rekord oder der Unterschied im höchsten Gewicht zum letzten Mal. Volumen ist Gewicht × Wiederholungen, bei „pro Seite“ doppelt, ohne Aufwärmsätze.</p>';
   h+='<button class="lnk" data-a="discard-ask">'+(s.alt?"Änderungen verwerfen":"Einheit verwerfen")+"</button>";
   return {hd:bar("list","Abschluss",{clock:!s.alt}),main:h,ft:'<div class="act"><button class="btn pri" data-a="end">'+(s.alt?"Änderungen speichern":"Einheit beenden")+"</button></div>"};
 }
@@ -295,6 +299,120 @@ function vEinheit(){
   if(s.note)h+='<div class="card pad"><p>'+esc(s.note)+"</p></div>";
   h+='<button class="lnk" data-a="einheit-del-ask">Einheit löschen</button>';
   return {hd:bar("tab",s.code+" · "+dFull(s.d),{t:"verlauf"}),main:h,ft:'<div class="act"><button class="btn" data-a="einheit-edit">Werte korrigieren</button></div>'};
+}
+
+/* ---------- Auswertung und Statistik ---------- */
+const RK='<span class="prm">Rekord</span>',diagramm={};
+/* Reihen und Rekorde werden einmal gerechnet und verworfen, sobald sich Einheiten oder Stammdaten ändern. */
+function werte(){
+  if(!auswertung||auswertung.log!==state.log)auswertung={log:state.log,reihen:reihen(state.log,va),rek:{}};
+  return auswertung;
+}
+function rek(k){
+  const W=werte(),t=schluesselTeile(k);
+  return W.rek[k]||(W.rek[k]=rekorde(W.reihen[k]||[],kindOf(t.ex,t.vid),va(t.ex,t.vid).wt==="pro Seite"));
+}
+function schluesselZu(ex){return Object.keys(werte().reihen).filter(function(k){return schluesselTeile(k).ex===ex;});}
+function schluesselText(k){const t=schluesselTeile(k);return exName(t.ex)+" · "+va(t.ex,t.vid).name+(t.st?" · "+studio(t.st).name:"");}
+/* Für Übersichten: zuerst Reihen aus dem aktuellen Studio, dann die mit den meisten Einheiten */
+function hauptSchluessel(keys){
+  const R=werte().reihen,st=curStudio(),hier=function(k){const s=schluesselTeile(k).st;return !s||s===st?1:0;};
+  return keys.slice().sort(function(a,b){return hier(b)-hier(a)||R[b].length-R[a].length;})[0];
+}
+function rekordSaetze(it){
+  const s=state.session;
+  if(!s||s.alt)return [];
+  return neueRekorde(it.sets,function(vid){return reihenSchluessel(it.ex,va(it.ex,vid),s.st);},function(vid){return kindOf(it.ex,vid);},werte().reihen);
+}
+function kachel(l,v,d){return '<div class="tile-s"><div class="lb">'+esc(l)+'</div><div class="vv">'+v+'</div><div class="dd">'+esc(d||"")+"</div></div>";}
+function vStats(){
+  const tab=["verlauf","rekorde"].indexOf(state.ui.statTab)>=0?state.ui.statTab:"einheiten",n=state.log.length;
+  let h='<div class="lead"><div><h1>Statistik</h1><p>'+(n?plural(n,"Einheit","Einheiten")+" seit "+dFull(state.log[n-1].d):"Noch keine Einheiten")+"</p></div></div>";
+  h+='<div class="seg" role="group" aria-label="Auswertung">'+segBtn("stat-tab","einheiten","Häufigkeit",tab)+segBtn("stat-tab","verlauf","Kurven",tab)+segBtn("stat-tab","rekorde","Rekorde",tab)+"</div>";
+  if(!n)h+='<div class="card pad"><p>Sobald du eine Einheit abgeschlossen hast, erscheint hier die Auswertung.</p></div>';
+  else h+=tab==="einheiten"?statHaeufigkeit():tab==="verlauf"?statKurve():statRekorde();
+  return {hd:"",main:h,ft:tabs("stats")};
+}
+function statHaeufigkeit(){
+  const span=state.ui.statSpan==="m"?"m":"w",heute=todayISO(),wk=zeitraum("w",state.log,heute),b=span==="m"?zeitraum("m",state.log,heute):wk;
+  diagramm.bar=b;
+  const sum=function(a){return a.reduce(function(x,y){return x+y.v;},0);},tage=Math.max(0,daysSince(state.log[0].d));
+  let h='<div class="seg" role="group" aria-label="Zeitraum">'+segBtn("stat-span","w","12 Wochen",span)+segBtn("stat-span","m","12 Monate",span)+"</div>";
+  h+='<div class="tiles">'+kachel("Schnitt pro Woche",nf(Math.round(sum(wk)/12*10)/10),"letzte 12 Wochen")+kachel("Letzte 4 Wochen",String(sum(wk.slice(8))),"davor "+sum(wk.slice(4,8)))+kachel("Letzte Einheit",String(tage),tage===1?"Tag her":"Tage her")+"</div>";
+  const titel=span==="m"?"Einheiten pro Monat":"Einheiten pro Woche",sub=span==="m"?b[0].tip+" bis "+b[11].tip:"Kalenderwoche "+b[0].lab+" bis "+b[11].lab;
+  h+='<div class="chartcard"><h3>'+titel+'</h3><p class="sub">'+esc(sub)+'</p><div class="chart" data-chart="bar">'+barChart(b,titel+", "+sub,span==="m"?"Monat":"Kalenderwoche")+'<div class="tip" hidden><b></b><span></span></div></div><details class="tv"><summary>Als Tabelle zeigen</summary><table class="tb"><thead><tr><th>'+(span==="m"?"Monat":"Woche")+'</th><th class="r">Einheiten</th></tr></thead><tbody>'+b.map(function(x){return "<tr><td>"+esc(x.tip)+'</td><td class="r">'+x.v+"</td></tr>";}).join("")+"</tbody></table></details></div>";
+  const P=state.stamm.plans.filter(function(p){return !p.aus;});
+  if(P.length)h+='<h2 class="sec">Je Plan</h2><div class="card">'+P.map(function(p){
+    const d=planLastDate(p),c=planCodes(p),n=state.log.filter(function(s){return s.d>=wk[0].a&&(s.plan===p.id||c.indexOf(s.code)>=0);}).length;
+    return '<div class="hrow"><b>'+esc(p.code)+"</b><span>"+(d?"zuletzt "+dShort(d)+" · "+agoText(daysSince(d)):"noch nie")+" · "+n+" in 12 Wochen</span></div>";
+  }).join("")+"</div>";
+  return h;
+}
+function statKurve(){
+  const u=state.ui,R=werte().reihen,keys=Object.keys(R).sort(function(a,b){return schluesselText(a).localeCompare(schluesselText(b),"de");});
+  if(!keys.length)return '<div class="card pad"><p>Noch keine Sätze zum Auswerten.</p></div>';
+  const key=keys.indexOf(u.statKey)>=0?u.statKey:hauptSchluessel(keys),t=schluesselTeile(key),kind=kindOf(t.ex,t.vid),v=va(t.ex,t.vid),ps=v.wt==="pro Seite",defs=kennzahlen(kind);
+  const def=defs.find(function(d){return d[0]===u.statMetric;})||defs[0],m=def[0],unit=UNIT[kind];
+  const pts=R[key].map(function(e){return {d:e.d,t:dt(e.d).getTime(),v:kennzahl(kind,m,e.sets,ps),sets:e.sets};}).filter(function(a){return a.v!=null;});
+  pts.forEach(function(a){a.vt=nf(a.v)+" "+unit;a.tip=dFull(a.d)+": "+fmtSets(kind,a.sets);});
+  diagramm.line=pts;
+  let h='<div class="fl"><label for="stat-key">Übung und Variante, in Klammern die Zahl der Einheiten</label><select class="inp" id="stat-key">'+keys.map(function(k){return '<option value="'+esc(k)+'"'+(k===key?" selected":"")+">"+esc(schluesselText(k))+" ("+R[k].length+")</option>";}).join("")+"</select></div>";
+  h+='<div class="seg" role="group" aria-label="Kennzahl">'+defs.map(function(d){return segBtn("stat-metric",d[0],d[1],m);}).join("")+"</div>";
+  if(!pts.length)return h+'<div class="card pad"><p>Für diese Variante gibt es noch keine auswertbaren Sätze.</p></div>';
+  let best=pts[0];
+  pts.forEach(function(a){if(a.v>best.v)best=a;});
+  const lp=pts[pts.length-1],vor=pts.length>1?pts[pts.length-2]:null,val=function(a){return nf(a.v)+" <small>"+unit+"</small>";};
+  h+='<div class="tiles">'+kachel("Bestwert",val(best),"am "+dNum(best.d))+kachel("Zuletzt",val(lp),dNum(lp.d)+(vor?" · "+sign(lp.v-vor.v):""))+kachel("Einheiten",String(pts.length),"seit "+dNum(pts[0].d))+"</div>";
+  const sub=def[2]+" je Einheit in "+unit+(m==="vol"&&ps?", beide Seiten gezählt":"");
+  h+='<div class="chartcard"'+mg(t.ex)+"><h3>"+esc(schluesselText(key))+'</h3><p class="sub">'+esc(sub)+"</p>";
+  if(pts.length>1)h+='<div class="chart" data-chart="line" tabindex="0" aria-label="'+esc(schluesselText(key)+", "+sub+". Mit den Pfeiltasten durch die Einheiten gehen.")+'">'+lineChart(pts,schluesselText(key)+", "+sub)+'<div class="tip" hidden><b></b><span></span></div></div>';
+  else h+='<p class="fine">Für eine Kurve braucht es mindestens zwei Einheiten.</p>';
+  return h+'<table class="tb"><thead><tr><th>Datum</th><th>Sätze</th><th class="r">'+esc(def[1])+"</th></tr></thead><tbody>"+pts.slice().reverse().map(function(a){return "<tr><td>"+dFull(a.d)+"</td><td>"+esc(fmtSets(kind,a.sets))+'</td><td class="r">'+nf(a.v)+"</td></tr>";}).join("")+"</tbody></table></div>";
+}
+function neuRekord(k){const R=rek(k);return !!R.top&&R.schritte.length>1&&daysSince(R.top.d)<=30;}
+function statRekorde(){
+  const hier=curStudio(),liste=[];
+  let neu=0,letzter=null;
+  Object.keys(state.stamm.ex).forEach(function(id){
+    const ks=schluesselZu(id).filter(function(k){return rek(k).top;});
+    if(!ks.length)return;
+    ks.forEach(function(k){const R=rek(k);if(neuRekord(k))neu++;if(R.schritte.length>1&&(!letzter||R.top.d>letzter.d))letzter={d:R.top.d,ex:id};});
+    const frisch=ks.filter(neuRekord);
+    liste.push({id:id,k:hauptSchluessel(frisch.length?frisch:ks),neu:frisch.length>0});
+  });
+  if(!liste.length)return '<div class="card pad"><p>Noch keine Sätze zum Auswerten.</p></div>';
+  let h='<div class="tiles">'+kachel("Neue Rekorde",String(neu),"in 30 Tagen")+kachel("Letzter Rekord",letzter?dNum(letzter.d):"–",letzter?exName(letzter.ex):"")+kachel("Übungen",String(liste.length),"mit Werten")+"</div>";
+  allCats().forEach(function(c){
+    const L=liste.filter(function(r){return X(r.id).cat===c;}).sort(function(a,b){return exName(a.id).localeCompare(exName(b.id),"de");});
+    if(L.length)h+='<h2 class="sec">'+esc(c)+'</h2><div class="card">'+L.map(function(r){
+      const t=schluesselTeile(r.k),v=va(t.ex,t.vid),R=rek(r.k);
+      return '<button class="row" data-a="rec-open" data-id="'+esc(r.id)+'"><span class="tile"'+mg(r.id)+">"+icon(v.eq)+'</span><span class="nm">'+esc(exName(r.id))+' <span class="va">'+esc(v.name)+"</span></span>"+(r.neu?'<span class="pill mark">neu</span>':"")+'<span class="vl">'+esc(fmtSet(R.kind,R.top.v))+" · "+dFull(R.top.d)+(t.st&&t.st!==hier?" · "+esc(studio(t.st).name):"")+"</span></button>";
+    }).join("")+"</div>";
+  });
+  return h+'<p class="fine">Rekord ist der schwerste Satz: mehr Gewicht, bei gleichem Gewicht mehr Wiederholungen. Bei Kabelzug, Maschine und Multipresse zählt jedes Studio für sich. Antippen zeigt alle Varianten.</p>';
+}
+function rekordKarte(k){
+  const t=schluesselTeile(k),R=rek(k),v=va(t.ex,t.vid),unit=UNIT[R.kind],wann=function(d){return "am "+dFull(d)+" · "+agoText(daysSince(d));};
+  const z=function(l,w,d){return '<div class="rec"><span class="lb">'+l+'</span><span class="vv">'+w+'</span><span class="dd">'+d+"</span></div>";};
+  let h='<div class="card"><div class="chd"><b>'+esc(v.name)+"</b><span>"+(t.st?esc(studio(t.st).name)+" · ":"")+plural(R.n,"Einheit","Einheiten")+"</span></div>";
+  if(!R.top)return h+'<div class="rec"><span class="dd">Noch keine auswertbaren Sätze.</span></div></div>';
+  if(R.kind==="wr"){
+    h+=z("Schwerster Satz",nf(R.top.v[0])+" <small>kg</small> × "+nf(R.top.v[1]),wann(R.top.d)+(R.erst!==R.top.d?" · Gewicht erstmals am "+dFull(R.erst):""));
+    if(R.e1&&R.e1.x>0)h+=z("Geschätzte Maximalkraft",nf(R.e1.x)+" <small>kg</small>","aus "+esc(fmtSet("wr",R.e1.v))+" am "+dFull(R.e1.d));
+    if(R.vol)h+=z("Volumen in einer Einheit",nf(R.vol.x)+" <small>kg</small>","am "+dFull(R.vol.d)+(v.wt==="pro Seite"?" · beide Seiten gezählt":""));
+  }else{
+    const L={r:["Meiste Wiederholungen in einem Satz","Meiste Wiederholungen in einer Einheit"],s:["Längste Zeit","Längste Zeit in einer Einheit"],min:["Längste Dauer","Längste Dauer in einer Einheit"]}[R.kind];
+    h+=z(L[0],nf(R.top.v[0])+" <small>"+unit+"</small>",wann(R.top.d));
+    if(R.summe.x>R.top.v[0])h+=z(L[1],nf(R.summe.x)+" <small>"+unit+"</small>","am "+dFull(R.summe.d));
+  }
+  if(R.schritte.length>1)h+='<details class="tv"><summary>Rekordverlauf, '+R.schritte.length+' Schritte</summary><table class="tb"><thead><tr><th>Datum</th><th class="r">'+(R.kind==="wr"?"Satz":"Wert")+"</th></tr></thead><tbody>"+R.schritte.slice().reverse().map(function(s){return "<tr><td>"+dFull(s.d)+'</td><td class="r">'+esc(fmtSet(R.kind,s.v))+"</td></tr>";}).join("")+"</tbody></table></details>";
+  if(R.n>1)h+='<div class="cft"><button class="lnk" data-a="rec-kurve" data-k="'+esc(k)+'">Als Kurve zeigen</button></div>';
+  return h+"</div>";
+}
+function vRekord(){
+  const id=state.ui.recEx,R=werte().reihen,st=curStudio(),hier=function(k){const s=schluesselTeile(k).st;return !s||s===st?1:0;},zul=function(k){return R[k][R[k].length-1].d;};
+  const keys=schluesselZu(id).sort(function(a,b){return hier(b)-hier(a)||(zul(a)<zul(b)?1:-1);});
+  return {hd:bar("tab",exName(id),{t:"stats"}),main:'<p class="meta">'+esc(X(id).cat)+" · Rekorde je Variante</p>"+keys.map(rekordKarte).join("")+'<p class="fine">Geschätzte Maximalkraft nach Epley: Gewicht × (1 + Wiederholungen ÷ 30). Aufwärmsätze zählen nicht.</p>',ft:tabs("stats")};
 }
 
 /* ---------- Einstellungen, Sicherung, Diagnose ---------- */
@@ -341,9 +459,23 @@ function dateiGelesen(text){
   if(!p.ok){openSheet("<h2>Datei nicht verwendbar</h2><p>Es wurde nichts verändert.</p><div class=\"card\">"+p.fehler.map(function(f){return '<div class="hrow">'+esc(f)+"</div>";}).join("")+'</div><div class="act"><button class="btn" data-a="sheet-close">Schließen</button></div>');return;}
   wartend=o.daten;
   const z=p.zahlen,leer=!state.stamm.studios.length,b=sicherungsStand();
-  openSheet("<h2>Datei einspielen?</h2><p>"+z.uebungen+" Übungen, "+z.plaene+" Pläne, "+z.einheiten+" Einheiten mit "+z.saetze+" Sätzen"+(z.letzte?", letzte vom "+dFull(z.letzte):"")+".</p>"+
-    (leer?"":"<p><b>Das ersetzt alles, was jetzt in der App steht"+(state.session?", auch die laufende Einheit":"")+".</b>"+(b.faellig?" Achtung: Dein jetziger Stand ist noch nicht gesichert.":"")+"</p>")+
-    '<div class="act"><button class="btn" data-a="sheet-close">Abbrechen</button><button class="btn pri" data-a="einspielen">'+(leer?"Einspielen":"Ersetzen")+"</button></div>");
+  const inhalt=z.uebungen+" Übungen, "+z.plaene+" Pläne, "+z.einheiten+" Einheiten mit "+z.saetze+" Sätzen"+(z.letzte?", letzte vom "+dFull(z.letzte):"")+".";
+  if(leer){openSheet("<h2>Datei einspielen?</h2><p>"+inhalt+'</p><div class="act"><button class="btn" data-a="sheet-close">Abbrechen</button><button class="btn pri" data-a="einspielen">Einspielen</button></div>');return;}
+  const m=zusammenfuehren(datenbestand(),o.daten);
+  openSheet("<h2>Datei einspielen?</h2><p>"+inhalt+'</p><div class="card pad"><p><b>Ergänzen:</b> '+(m.neu.einheiten?plural(m.neu.einheiten,"Einheit kommt","Einheiten kommen")+" dazu":"Es fehlt keine Einheit")+'. Alles, was du in der App erfasst oder geändert hast, bleibt.</p><button class="btn pri" data-a="ergaenzen">Ergänzen</button></div>'+
+    '<div class="card pad"><p><b>Ersetzen:</b> Der ganze Bestand der App wird überschrieben'+(state.session?", auch die laufende Einheit":"")+"."+(b.faellig?" Achtung: Dein jetziger Stand ist noch nicht gesichert.":"")+'</p><button class="btn" data-a="einspielen">Ersetzen</button></div><div class="act"><button class="btn" data-a="sheet-close">Abbrechen</button></div>');
+}
+function ergaenzen(){
+  const d=wartend;wartend=null;if(!d)return;
+  const m=zusammenfuehren(datenbestand(),d),p=sicherungPruefen(sicherungBauen(m.daten,version));
+  if(!p.ok){openSheet('<h2>Ergänzen nicht möglich</h2><p>Es wurde nichts verändert. '+esc(p.fehler[0])+'</p><div class="act"><button class="btn" data-a="sheet-close">Schließen</button></div>');return;}
+  const n=m.daten;
+  sichere(db.ersetzen({uebungen:n.uebungen,plaene:n.plaene,studios:n.studios,geraete:n.geraete,einheiten:n.einheiten}),"Ergänzen").then(function(ok){
+    if(!ok)return;
+    const lauf=state.session;
+    uebernehmen(Object.assign({},n,{lauf:null}));state.session=lauf;
+    closeSheet();render();toast(plural(m.neu.einheiten,"Einheit","Einheiten")+" ergänzt.");
+  });
 }
 function einspielen(){
   const d=wartend;wartend=null;if(!d)return;
@@ -521,12 +653,12 @@ function vExDetail(){
     return '<button class="row simple two" data-a="var-edit" data-v="'+esc(v.id)+'"><span class="tile"'+mg(id)+'>'+icon(v.eq)+'</span><span class="nm">'+esc(v.name)+(v.aus?' <span class="va">ausgeblendet</span>':"")+'</span><span class="vl">'+esc(varLine(e,v))+"</span></button>";
   }).join("")+'<button class="row simple add" data-a="var-new"><span class="tile plus" aria-hidden="true">+</span><span class="nm">Eigene Variante anlegen</span></button></div>';
   if(miss.length)h+='<h2 class="sec">Weitere aus dem Katalog · antippen übernimmt</h2><div class="card">'+miss.map(function(a){return katVarRow(KATX[id],a);}).join("")+"</div>";
-  h+='<div class="links col"><button class="lnk" data-a="ex-edit">Name und Kategorie ändern</button><button class="lnk" data-a="ex-toggle">'+(e.aus?"Übung wieder einblenden":"Übung ausblenden")+"</button></div>";
+  h+='<div class="links col"><button class="lnk" data-a="ex-rek">Rekorde dieser Übung</button><button class="lnk" data-a="ex-kurve">Verlauf dieser Übung</button><button class="lnk" data-a="ex-edit">Name und Kategorie ändern</button><button class="lnk" data-a="ex-toggle">'+(e.aus?"Übung wieder einblenden":"Übung ausblenden")+"</button></div>";
   return {hd:bar("tab",e.name,{t:"lib"}),main:h,ft:tabs("lib")};
 }
 
 /* ---------- Darstellung ---------- */
-const VIEWS={start:vStart,session:vSession,exercise:vExercise,finish:vFinish,plans:vPlans,planEdit:vPlanEdit,lib:vLib,exDetail:vExDetail,kat:vKat,verlauf:vVerlauf,einheit:vEinheit,settings:vSettings};
+const VIEWS={start:vStart,session:vSession,exercise:vExercise,finish:vFinish,plans:vPlans,planEdit:vPlanEdit,lib:vLib,exDetail:vExDetail,kat:vKat,verlauf:vVerlauf,einheit:vEinheit,stats:vStats,rekord:vRekord,settings:vSettings};
 function render(){
   const s=state.session;
   if(!VIEWS[state.view]||!state.stamm.studios.length)state.view="start";
@@ -535,6 +667,7 @@ function render(){
   if(state.view==="planEdit"&&!planById(state.ui.planId))state.view="plans";
   if(state.view==="exDetail"&&!X(state.ui.exId))state.view="lib";
   if(state.view==="einheit"&&!state.log.some(function(x){return x.id===state.ui.eid;}))state.view="verlauf";
+  if(state.view==="rekord"&&(!X(state.ui.recEx)||!schluesselZu(state.ui.recEx).length))state.view="stats";
   if(state.view==="kat"){
     if(X(state.ui.katId)){state.ui.exId=state.ui.katId;state.view="exDetail";}
     else if(!KATX[state.ui.katId])state.view="lib";
@@ -545,6 +678,7 @@ function render(){
   if(state.view==="exercise")R.setAttribute("data-mg",String(mgIdx(X(cur().ex).cat)));else R.removeAttribute("data-mg");
   if(state.view!==lastView){$("#main").scrollTop=state.view==="session"?(state.scroll||0):0;lastView=state.view;}
   updateMirror();tick();wachhalten();
+  if(state.view==="stats")bindCharts(diagramm);
 }
 function tick(){
   const s=state.session,now=Date.now();
@@ -651,7 +785,8 @@ function saveSet(){
     nr=it.sets.length;
   }
   inked=nr-1;
-  saveSession().then(function(ok){if(ok)toast("Satz "+nr+(neu?" gespeichert.":" geändert."));});
+  const pr=rekordSaetze(it).indexOf(nr-1)>=0,txt=fmtSet(kind,v);
+  saveSession().then(function(ok){if(ok)toast(pr?"Neuer Rekord: "+txt:"Satz "+nr+(neu?" gespeichert.":" geändert."));});
   render();inked=null;
 }
 function schliessen(view){state.session=null;state.cur=null;state.edit=null;go(view);}
@@ -782,6 +917,14 @@ const AKTION={
   "ex-open":function(b,u){u.exId=b.dataset.id;go("exDetail");},
   "ex-edit":function(b,u){exSheet(u.exId);},
   "ex-save":function(b){saveExercise(b.dataset.id);},
+  "ex-rek":function(b,u){if(!schluesselZu(u.exId).length){toast("Zu dieser Übung gibt es noch keine Einheiten.");return;}u.recEx=u.exId;go("rekord");},
+  "ex-kurve":function(b,u){const k=schluesselZu(u.exId);if(!k.length){toast("Zu dieser Übung gibt es noch keine Einheiten.");return;}u.statTab="verlauf";u.statKey=hauptSchluessel(k);go("stats");},
+  "stat-tab":function(b,u){u.statTab=b.dataset.v;saveLocal();render();},
+  "stat-span":function(b,u){u.statSpan=b.dataset.v;saveLocal();render();},
+  "stat-metric":function(b,u){u.statMetric=b.dataset.v;saveLocal();render();},
+  "rec-open":function(b,u){u.recEx=b.dataset.id;go("rekord");},
+  "rec-kurve":function(b,u){u.statTab="verlauf";u.statKey=b.dataset.k;go("stats");},
+  "ergaenzen":ergaenzen,
   "ex-toggle":function(b,u){const e=X(u.exId);if(e.aus)delete e.aus;else e.aus=true;saveStamm();render();toast(e.aus?"Ausgeblendet. In Plänen und im Verlauf bleibt die Übung erhalten.":"Wieder eingeblendet.");},
   "var-new":function(b,u){u.varPick=false;varSheet("");},
   "var-edit":function(b,u){u.varPick=false;varSheet(b.dataset.v);},
@@ -819,7 +962,8 @@ document.addEventListener("input",function(ev){
 });
 document.addEventListener("change",function(ev){
   const t=ev.target,u=state.ui;
-  if(t.id==="datei"&&t.files[0]){t.files[0].text().then(dateiGelesen,function(e){protokoll("Datei lesen: "+e.message);toast("Die Datei lässt sich nicht lesen.");});}
+  if(t.id==="stat-key"){u.statKey=t.value;saveLocal();render();}
+  else if(t.id==="datei"&&t.files[0]){t.files[0].text().then(dateiGelesen,function(e){protokoll("Datei lesen: "+e.message);toast("Die Datei lässt sich nicht lesen.");});}
   else if(t.id==="einheit-datum"){if(t.value&&t.value<=todayISO()){state.session.d=t.value;saveSession();render();}else t.value=state.session.d;}
   else if(t.id==="plan-code"||t.id==="plan-name"){
     const p=planById(u.planId);if(!p)return;

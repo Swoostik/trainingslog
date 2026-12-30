@@ -14,6 +14,8 @@ Eine kleine Web-App, um Krafttraining im Studio zu erfassen. Sie läuft auf dem 
 | `js/db.js` | Datenbank im Gerät (IndexedDB) und Schema-Versionen |
 | `js/daten.js` | Sicherung, Prüfung beim Einspielen, CSV |
 | `js/katalog.js` | Übungskatalog mit Varianten |
+| `js/statistik.js` | Rekorde, Verläufe, Häufigkeit |
+| `js/diagramme.js` | Diagramme als SVG |
 | `js/basis.js` | Konstanten und Helfer |
 | `sw.js` | Offline-Betrieb und Updates |
 

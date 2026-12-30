@@ -78,6 +78,22 @@ export function sicherungPruefen(o){
   return {ok:!f.length,fehler:f,zahlen:zaehlen(d),erstellt:o.erstellt};
 }
 
+/* Führt eine Datei in den Bestand ein, ohne Eigenes anzufassen: Was es unter demselben Schlüssel schon gibt, bleibt, wie es ist. */
+export function zusammenfuehren(alt,dazu){
+  const d=JSON.parse(JSON.stringify(alt)),neu={};
+  BESTAND.forEach(function(b){
+    const da=new Map(d[b].map(function(x){return [x.id,x];}));
+    neu[b]=0;
+    dazu[b].forEach(function(x){
+      const e=da.get(x.id);
+      if(!e){d[b].push(JSON.parse(JSON.stringify(x)));neu[b]++;return;}
+      /* Aus der Excel übernommene, in der App nie geänderte Einheiten (ts 0) darf eine neuere Fassung der Datei auffrischen. */
+      if(b==="einheiten"&&e.herkunft==="excel"&&x.herkunft==="excel"&&!e.ts){d[b][d[b].indexOf(e)]=JSON.parse(JSON.stringify(x));return;}
+      if(b==="uebungen")x.variants.forEach(function(v){if(!e.variants.some(function(w){return w.id===v.id;}))e.variants.push(JSON.parse(JSON.stringify(v)));});
+    });
+  });
+  return {daten:d,neu:neu};
+}
 export function zaehlen(d){
   let saetze=0,volumen=0,letzte="";
   d.einheiten.forEach(function(s){

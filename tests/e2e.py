@@ -92,12 +92,31 @@ with sync_playwright() as pw:
     ok("Wiederherstellungstest: neues Gerät hat exakt denselben Bestand", N == vorher)
     # Einspielen ist alles oder nichts
     schlecht = json.loads(json.dumps(START)); schlecht["daten"]["einheiten"][0]["st"] = "weg"; kaputt.write_text(json.dumps(schlecht)); q.set_input_files("#datei", str(kaputt)); q.wait_for_selector("#sheet h2"); ok("Unstimmige Datei ändert nichts", "nichts verändert" in T(q, "#sheet")); q.click('[data-a="sheet-close"]')
+    # Ergänzen: Eigenes bleibt, Fehlendes kommt dazu, die laufende Einheit läuft weiter
+    mehr = json.loads(json.dumps(START)); alt = json.loads(json.dumps(mehr["daten"]["einheiten"][0])); alt.update(id="e0", d="2025-12-01")
+    for it in alt["items"]:
+        for o in it["sets"]: o["id"] = "z" + o["id"]
+    mehr["daten"]["einheiten"].append(alt); mehr["daten"]["uebungen"][0]["name"] = "Fremder Name"
+    zusatz = tmp / "mehr.json"; zusatz.write_text(json.dumps(mehr), encoding="utf-8")
+    q.click('#hd .back'); q.click(".plan"); q.click('#hd .back'); q.click('[data-a="tab"][data-t="settings"]')
+    q.set_input_files("#datei", str(zusatz)); q.click('#sheet [data-a="ergaenzen"]'); warte(q, "document.querySelector('#toast').textContent==='1 Einheit ergänzt.'")
+    q.reload(); q.wait_for_selector("#hd h1"); q.click('#hd .back')
+    ok("Ergänzen: laufende Einheit bleibt", q.locator('[data-a="resume"]').count() == 1)
+    q.click('.tab[data-t="lib"]'); ok("Ergänzen: eigener Name bleibt", "Fremder Name" not in T(q, "#main"))
+    q.click('.tab[data-t="verlauf"]'); ok("Ergänzen: Einheit ist dazugekommen", q.locator('[data-a="einheit"]').count() == 3)
+    # Statistik
+    q.click('.tab[data-t="stats"]'); ok("Häufigkeit mit Balken", q.locator("svg .balken").count() >= 1); q.click('[data-a="stat-tab"][data-v="verlauf"]'); q.select_option("#stat-key", "bankdruecken/kh")
+    ok("Kurve ohne Aufwärmsätze", q.locator("svg .pt").count() == 3 and "20 × 12" not in T(q, ".tb"), T(q, ".tb"))
+    q.click('[data-a="stat-tab"][data-v="rekorde"]'); q.click('[data-a="rec-open"][data-id="bankdruecken"]'); ok("Rekord der Übung", "27,5 kg × 10" in T(q, "#main").replace("\n", " "), T(q, "#main")[:200])
+    q.click('[data-a="rec-kurve"]'); ok("Vom Rekord zur Kurve", q.input_value("#stat-key") == "bankdruecken/kh"); q.click('.tab[data-t="start"]'); q.click('[data-a="resume"]'); q.click('[data-a="open"] >> nth=0')
+    q.uncheck("#warm"); q.fill("#feld-gewicht", "40"); q.click('[data-a="save"]'); warte(q, "document.querySelector('#toast').textContent==='Neuer Rekord: 40 × 12'"); ok("Rekordhinweis beim Speichern", q.locator(".sr.saved .prm").count() == 1)
+    q.click('#hd .back'); q.click('[data-a="finish"]'); q.click('[data-a="discard-ask"]'); q.click('[data-a="discard"]'); q.click('[data-a="tab"][data-t="settings"]'); q.wait_for_timeout(200)
     # Offline
     bereit(q); c2.set_offline(True); srv_alt = web.rename(tmp / "weg"); q.reload(); q.wait_for_selector("#hd h1"); q.click('#hd .back'); q.click(".plan"); q.click('[data-a="open"] >> nth=0'); q.click('[data-a="save"]'); q.wait_for_selector(".sr.saved")
     ok("Flugmodus-Test: Start und Erfassung ohne Netz", q.locator(".sr.saved").count() == 1); ok("Schriften ohne Netz", q.evaluate("document.fonts.ready.then(()=>document.fonts.check('700 20px Poppins')&&[...document.fonts].every(f=>f.status!=='error'))"))
     (tmp / "weg").rename(web); c2.set_offline(False)
     # Update erst nach Zustimmung
-    sw = web / "sw.js"; sw.write_text(sw.read_text(encoding="utf-8").replace('VERSION="1.0.0"', 'VERSION="9.9.9"'), encoding="utf-8")
+    sw = web / "sw.js"; sw.write_text(sw.read_text(encoding="utf-8").replace('const VERSION="', 'const VERSION="9.9.9";//'), encoding="utf-8")
     q.click('#hd .back'); q.click('#hd .back'); q.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update())"); q.wait_for_selector('[data-a="update"]'); ok("Neue Version wartet auf Zustimmung", True)
     with q.expect_navigation(): q.click('[data-a="update"]')
     q.wait_for_selector('[data-a="resume"]'); q.click('[data-a="tab"][data-t="settings"]'); warte(q, "document.querySelector('#main').innerText.includes('9.9.9')"); ok("Update aktiv, laufende Einheit bleibt", True); c2.close()
@@ -115,7 +134,7 @@ with sync_playwright() as pw:
                 if BILD and w == 390: BILD.mkdir(exist_ok=True); p.screenshot(path=str(BILD / (n + "-" + modus + ".png")))
             blick("start"); p.click(".plan"); blick("liste"); p.click('[data-a="open"] >> nth=1'); p.click('[data-a="save"]'); p.wait_for_timeout(2600); blick("satz"); p.click('#hd .back'); p.click('[data-a="finish"]'); blick("abschluss"); p.click('#hd .back'); p.click('#hd .back')
             for t in ("plans", "lib", "verlauf"): p.click('.tab[data-t="%s"]' % t); blick(t)
-            p.click('[data-a="einheit"]'); blick("einheit"); p.click('#hd .back'); p.click('.tab[data-t="start"]'); p.click('[data-t="settings"]'); blick("einstellungen")
+            p.click('[data-a="einheit"]'); blick("einheit"); p.click('#hd .back'); p.click('.tab[data-t="stats"]'); blick("haeufigkeit"); p.click('[data-a="stat-tab"][data-v="verlauf"]'); blick("kurve"); p.click('[data-a="stat-tab"][data-v="rekorde"]'); blick("rekorde"); p.click('[data-a="rec-open"] >> nth=0'); blick("rekord"); p.click('#hd .back'); p.click('.tab[data-t="start"]'); p.click('[data-t="settings"]'); blick("einstellungen")
             ok("Breite %d, %s: nichts läuft über, Kontrast reicht" % (w, modus), not bad, bad); c.close()
     br.close()
 srv.shutdown(); shutil.rmtree(tmp, ignore_errors=True)

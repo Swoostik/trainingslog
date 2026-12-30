@@ -22,6 +22,7 @@ const ICON={
  cardio:'<path d="M2.5 13h4l2.2-6 3.8 12 3-9 1.8 3h4.2"/>',
  liste:'<path d="M9 6.5h11M9 12h11M9 17.5h11"/><path d="M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5"/>',
  regler:'<path d="M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20"/><circle cx="15" cy="7" r="2.4"/><circle cx="9" cy="17" r="2.4"/>',
+ balken:'<path d="M5 20V11M12 20V5M19 20v-6"/>',
  uhr:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'
 };
 const CHEV='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
