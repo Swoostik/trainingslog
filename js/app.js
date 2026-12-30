@@ -192,8 +192,9 @@ function allCats(){const out=CATS.slice();Object.keys(state.stamm.ex).forEach(fu
 
 /* ---------- Ansichten: Training ---------- */
 const FREI="Frei";
+function neuHinweis(){return neuerWorker?'<div class="card pad"><p><b>Neue Version bereit.</b> Deine Daten bleiben erhalten.</p><button class="btn" data-a="update">Jetzt aktualisieren</button></div>':"";}
 function vWillkommen(){
-  const h='<div class="lead"><div><h1>Trainingslog</h1><p>Deine Daten bleiben auf diesem Gerät.</p></div></div>'+
+  const h='<div class="lead"><div><h1>Trainingslog</h1><p>Deine Daten bleiben auf diesem Gerät.</p></div></div>'+neuHinweis()+
     '<div class="card pad"><p><b>Startdatei oder Sicherung vorhanden?</b> Sie bringt Übungen, Pläne und letzte Werte mit.</p><button class="btn pri" data-a="datei">Datei einspielen</button></div>'+
     '<div class="card pad"><p>Sonst beginnst du leer und holst dir Übungen aus dem Katalog ('+KAT.length+' Übungen).</p><div class="fl"><label for="erstes-studio">Name deines Studios</label><input class="inp" id="erstes-studio" type="text" autocomplete="off"></div><button class="btn" data-a="leer-start">Leer beginnen</button></div>'+
     (installiert()?"":'<p class="fine">Auf dem iPhone zuerst installieren: in Safari „Teilen“, dann „Zum Home-Bildschirm“. Browser und installierte App haben getrennte Speicher.</p>');
@@ -203,7 +204,7 @@ function vStart(){
   if(!state.stamm.studios.length)return vWillkommen();
   const s=state.session,b=sicherungsStand();
   let h='<div class="lead"><div><h1>Training</h1><p>'+esc(new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"}))+'</p></div><button class="rund" data-a="tab" data-t="settings" aria-label="Einstellungen und Sicherung">'+icon("regler")+"</button></div>";
-  if(neuerWorker)h+='<div class="card pad"><p><b>Neue Version bereit.</b> Deine Daten bleiben erhalten.</p><button class="btn" data-a="update">Jetzt aktualisieren</button></div>';
+  h+=neuHinweis();
   if(!installiert()&&!state.meta.hinweisWeg)h+='<div class="card pad"><p><b>Noch nicht installiert.</b> In Safari „Teilen“, dann „Zum Home-Bildschirm“. Erfasse Trainings erst in der installierten App, sie hat einen eigenen Speicher.</p><button class="lnk" data-a="hinweis-weg">Hinweis ausblenden</button></div>';
   h+='<button class="row simple two solo" data-a="studio"><span class="tile">'+icon("ort")+'</span><span class="nm">'+esc(studio(curStudio()).name)+'</span><span class="vl">Studio · zum Wechseln antippen</span></button>';
   if(b.faellig)h+='<button class="row simple two solo faellig" data-a="sichern"><span class="tile">'+icon("uhr")+'</span><span class="nm">'+b.text+'</span><span class="vl">Antippen legt eine Kopie außerhalb der App ab</span></button>';
