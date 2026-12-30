@@ -1,0 +1,7 @@
+# Trainingsdaten dürfen nie ins Repository
+*.csv
+*sicherung*.json
+*startdatei*.json
+*.xlsx
+__pycache__/
+.DS_Store
