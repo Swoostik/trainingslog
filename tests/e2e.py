@@ -49,6 +49,11 @@ with sync_playwright() as pw:
             p.wait_for_timeout(100)
         raise TimeoutError(ausdruck)
     def bereit(p): warte(p, "!!navigator.serviceWorker.controller")
+    def kurve(p, *wahl):
+        """Kurve über die Stufen wählen, etwa ("cat", "Brust"), ("ex", "bankdruecken")"""
+        for stufe, wert in wahl:
+            if p.locator(f'[data-a="stat-auf"][data-v="{stufe}"]').get_attribute("aria-expanded") != "true": p.click(f'[data-a="stat-auf"][data-v="{stufe}"]')
+            p.click(f'[data-a="stat-wahl"][data-s="{stufe}"][data-v="{wert}"]')
     T = lambda p, s: (p.inner_text(s)).replace("\u00a0", " ")
     c, p = neu()
     ok("Leerer Start bietet beide Wege", p.locator('[data-a="datei"]').count() == 1 and p.locator('[data-a="leer-start"]').count() == 1)
@@ -105,10 +110,12 @@ with sync_playwright() as pw:
     q.click('.tab[data-t="lib"]'); ok("Ergänzen: eigener Name bleibt", "Fremder Name" not in T(q, "#main"))
     q.click('.tab[data-t="verlauf"]'); ok("Ergänzen: Einheit ist dazugekommen", q.locator('[data-a="einheit"]').count() == 3)
     # Statistik
-    q.click('.tab[data-t="stats"]'); ok("Häufigkeit mit Balken", q.locator("svg .balken").count() >= 1); q.click('[data-a="stat-tab"][data-v="verlauf"]'); q.select_option("#stat-key", "bankdruecken/kh")
+    q.click('.tab[data-t="stats"]'); ok("Häufigkeit mit Balken", q.locator("svg .balken").count() >= 1); q.click('[data-a="stat-tab"][data-v="verlauf"]'); kurve(q, ("cat", "Brust"), ("ex", "bankdruecken"))
+    ok("Auswahl zeigt den Weg zur Kurve", all(w in T(q, ".baum") for w in ("Studio Eins", "Brust", "Bankdrücken", "Kurzhantel")), T(q, ".baum"))
+    kurve(q, ("cat", "Rücken")); ok("Gruppe klappt die Übungen auf", q.locator('[data-a="stat-wahl"][data-s="ex"]').count() == 1 and "nur Studio Eins" in T(q, ".chartcard .sub")); kurve(q, ("cat", "Brust"), ("ex", "bankdruecken"))
     ok("Kurve ohne Aufwärmsätze", q.locator("svg .pt").count() == 3 and "20 × 12" not in T(q, ".tb"), T(q, ".tb"))
     q.click('[data-a="stat-tab"][data-v="rekorde"]'); q.click('[data-a="rec-open"][data-id="bankdruecken"]'); ok("Rekord der Übung", "27,5 kg × 10" in T(q, "#main").replace("\n", " "), T(q, "#main")[:200])
-    q.click('[data-a="rec-kurve"]'); ok("Vom Rekord zur Kurve", q.input_value("#stat-key") == "bankdruecken/kh"); q.click('.tab[data-t="start"]'); q.click('[data-a="resume"]'); q.click('[data-a="open"] >> nth=0')
+    q.click('[data-a="rec-kurve"]'); ok("Vom Rekord zur Kurve", "Bankdrücken" in T(q, ".chartcard h3") and q.locator('.kn[aria-expanded="true"]').count() == 0); q.click('.tab[data-t="start"]'); q.click('[data-a="resume"]'); q.click('[data-a="open"] >> nth=0')
     q.uncheck("#warm"); q.fill("#feld-gewicht", "40"); q.click('[data-a="save"]'); warte(q, "document.querySelector('#toast').textContent==='Neuer Rekord: 40 × 12'"); ok("Rekordhinweis beim Speichern", q.locator(".sr.saved .prm").count() == 1)
     q.click('#hd .back'); q.click('[data-a="finish"]'); q.click('[data-a="discard-ask"]'); q.click('[data-a="discard"]'); q.click('[data-a="tab"][data-t="settings"]'); q.wait_for_timeout(200)
     # Freie Einheit
@@ -129,7 +136,7 @@ with sync_playwright() as pw:
     warte(q, "document.querySelector('#toast').textContent==='Satz ist wieder da.'"); q.click('[data-a="set-weg"] >> nth=0'); warte(q, "document.querySelector('#toast').textContent.startsWith('Satz 1 entfernt.')"); q.reload(); q.wait_for_selector(".sr.saved"); ok("Entfernt bleibt entfernt nach Neustart", q.locator(".sr.saved").count() == 1)
     q.click('.sr.saved'); ok("Beim Ändern stehen Strecke und Höhe im Feld", q.input_value("#feld-km") == "1,85" and q.input_value("#feld-hm") == "120"); q.click('[data-a="edit-cancel"]')
     q.click('[data-a="done"]'); q.click('[data-a="finish"]'); q.click('[data-a="end"]'); q.click('#sheet [data-a="sheet-close"]')
-    q.click('.tab[data-t="stats"]'); q.click('[data-a="stat-tab"][data-v="verlauf"]'); q.select_option("#stat-key", "incline/lb"); q.click('[data-a="stat-metric"][data-v="km"]'); ok("Statistik zeigt Strecke", "1,85 km" in T(q, ".tiles").replace("\n", " "), T(q, ".tiles"))
+    q.click('.tab[data-t="stats"]'); q.click('[data-a="stat-tab"][data-v="verlauf"]'); kurve(q, ("cat", "Cardio"), ("ex", "incline")); q.click('[data-a="stat-metric"][data-v="km"]'); ok("Statistik zeigt Strecke", "1,85 km" in T(q, ".tiles").replace("\n", " "), T(q, ".tiles"))
     q.click('.tab[data-t="start"]'); q.click('[data-a="tab"][data-t="settings"]')
     # Offline
     bereit(q); c2.set_offline(True); srv_alt = web.rename(tmp / "weg"); q.reload(); q.wait_for_selector("#hd h1"); q.click('#hd .back'); q.click(".plan"); q.click('[data-a="open"] >> nth=0'); q.click('[data-a="save"]'); q.wait_for_selector(".sr.saved")

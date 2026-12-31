@@ -371,22 +371,61 @@ function statHaeufigkeit(){
   }).join("")+"</div>";
   return h;
 }
+/* Auswahl der Kurve in vier Stufen: Studio, Gruppe, Übung, Variante. Jede Stufe bietet nur an, was es darunter gibt.
+   Freie Gewichte stehen unter jedem Studio, in dem sie gemacht wurden, die Kurve zählt sie aber über alle Studios. */
+function statPfad(){
+  const u=state.ui,R=werte().reihen,n=function(k){return R[k].length;},da=curStudio();
+  const inStudio=function(st){return Object.keys(R).filter(function(k){return R[k].some(function(e){return e.st===st;});});};
+  const zahl={};state.log.forEach(function(s){zahl[s.st]=(zahl[s.st]||0)+1;});
+  const studios=Object.keys(zahl).filter(function(st){return inStudio(st).length;}).sort(function(a,b){return zahl[b]-zahl[a];});
+  /* Nach einem Studiowechsel gilt wieder das aktuelle Studio, sonst die letzte Wahl */
+  let st=u.statBasis===da?u.statSt:da;
+  if(studios.indexOf(st)<0)st=studios.indexOf(da)>=0?da:studios[0];
+  const keys=inStudio(st),alt=u.statKey?schluesselTeile(u.statKey):{};
+  const ex=function(k){return schluesselTeile(k).ex;},summe=function(l){return l.reduce(function(a,k){return a+n(k);},0);};
+  const gruppen=allCats().filter(function(c){return keys.some(function(k){return X(ex(k)).cat===c;});});
+  const kat=gruppen.indexOf(u.statCat)>=0?u.statCat:gruppen[0];
+  const proEx={};keys.forEach(function(k){if(X(ex(k)).cat===kat)(proEx[ex(k)]=proEx[ex(k)]||[]).push(k);});
+  const uebungen=Object.keys(proEx).sort(function(a,b){return summe(proEx[b])-summe(proEx[a]);});
+  const id=proEx[alt.ex]?alt.ex:uebungen[0],varianten=proEx[id].sort(function(a,b){return n(b)-n(a);});
+  const key=varianten.find(function(k){return schluesselTeile(k).vid===alt.vid;})||varianten[0];
+  return {st:st,cat:kat,ex:id,key:key,studios:studios,zahl:zahl,gruppen:gruppen,uebungen:uebungen,varianten:varianten};
+}
+/* Springt von einem Rekord oder einer Übung direkt zu einer Reihe */
+function statZiel(k){
+  const u=state.ui,t=schluesselTeile(k),e=werte().reihen[k],da=curStudio();
+  u.statTab="verlauf";u.statKey=k;u.statCat=X(t.ex).cat;u.statAuf=null;u.statBasis=da;
+  u.statSt=t.st||(e.some(function(x){return x.st===da;})?da:e[e.length-1].st);
+}
+function statBaum(P){
+  const auf=state.ui.statAuf,n=function(k){return werte().reihen[k].length;};
+  const knopf=function(a,v,l,an,z,kat){return '<button class="vchip" data-a="stat-wahl" data-s="'+a+'" data-v="'+esc(v)+'" aria-pressed="'+(an?"true":"false")+'">'+(kat?'<i class="pkt"'+mgc(v)+' aria-hidden="true"></i>':"")+esc(l)+(z?" <small>"+z+"</small>":"")+"</button>";};
+  const name=function(k){return va(P.ex,schluesselTeile(k).vid).name;};
+  const Z=[["st","Studio",studio(P.st).name,function(){return P.studios.map(function(s){return knopf("st",s,studio(s).name,s===P.st,P.zahl[s]);});}],
+    ["cat","Gruppe",P.cat,function(){return P.gruppen.map(function(c){return knopf("cat",c,c,c===P.cat,0,true);});}],
+    ["ex","Übung",exName(P.ex),function(){return P.uebungen.map(function(e){return knopf("ex",e,exName(e),e===P.ex);});}],
+    ["key","Variante",name(P.key),function(){return P.varianten.map(function(k){return knopf("key",k,name(k),k===P.key,n(k));});}]];
+  return '<div class="card baum" role="group" aria-label="Kurve wählen">'+Z.map(function(z){
+    const o=auf===z[0];
+    return '<button class="kn" data-a="stat-auf" data-v="'+z[0]+'" aria-expanded="'+(o?"true":"false")+'"><span>'+z[1]+"</span><b>"+esc(z[2])+'</b><em aria-hidden="true">'+(o?"−":"+")+"</em></button>"+(o?'<div class="chips">'+z[3]().join("")+"</div>":"");
+  }).join("")+"</div>";
+}
 function statKurve(){
-  const u=state.ui,R=werte().reihen,keys=Object.keys(R).sort(function(a,b){return schluesselText(a).localeCompare(schluesselText(b),"de");});
-  if(!keys.length)return '<div class="card pad"><p>Noch keine Sätze zum Auswerten.</p></div>';
-  const key=keys.indexOf(u.statKey)>=0?u.statKey:hauptSchluessel(keys),t=schluesselTeile(key),kind=kindOf(t.ex,t.vid),v=va(t.ex,t.vid),ps=v.wt==="pro Seite",defs=kennzahlen(kind,R[key]);
+  const u=state.ui,R=werte().reihen;
+  if(!Object.keys(R).length)return '<div class="card pad"><p>Noch keine Sätze zum Auswerten.</p></div>';
+  const P=statPfad(),key=P.key,t=schluesselTeile(key),kind=kindOf(t.ex,t.vid),v=va(t.ex,t.vid),ps=v.wt==="pro Seite",defs=kennzahlen(kind,R[key]);
   const def=defs.find(function(d){return d[0]===u.statMetric;})||defs[0],m=def[0],unit=def[3]||UNIT[kind];
   const pts=R[key].map(function(e){return {d:e.d,t:dt(e.d).getTime(),v:kennzahl(kind,m,e.sets,ps),sets:e.sets};}).filter(function(a){return a.v!=null;});
   pts.forEach(function(a){a.vt=nf(a.v)+" "+unit;a.tip=dFull(a.d)+": "+fmtSets(kind,a.sets);});
   diagramm.line=pts;
-  let h='<div class="fl"><label for="stat-key">Übung und Variante, in Klammern die Zahl der Einheiten</label><select class="inp" id="stat-key">'+keys.map(function(k){return '<option value="'+esc(k)+'"'+(k===key?" selected":"")+">"+esc(schluesselText(k))+" ("+R[k].length+")</option>";}).join("")+"</select></div>";
+  let h=statBaum(P);
   h+='<div class="seg" role="group" aria-label="Kennzahl">'+defs.map(function(d){return segBtn("stat-metric",d[0],d[1],m);}).join("")+"</div>";
   if(!pts.length)return h+'<div class="card pad"><p>Für diese Variante gibt es noch keine auswertbaren Sätze.</p></div>';
   let best=pts[0];
   pts.forEach(function(a){if(a.v>best.v)best=a;});
   const lp=pts[pts.length-1],vor=pts.length>1?pts[pts.length-2]:null,val=function(a){return nf(a.v)+" <small>"+unit+"</small>";};
   h+='<div class="tiles">'+kachel("Bestwert",val(best),"am "+dNum(best.d))+kachel("Zuletzt",val(lp),dNum(lp.d)+(vor?" · "+sign(lp.v-vor.v):""))+kachel("Einheiten",String(pts.length),"seit "+dNum(pts[0].d))+"</div>";
-  const sub=def[2]+" je Einheit in "+unit+(m==="vol"&&ps?", beide Seiten gezählt":"");
+  const sub=def[2]+" je Einheit in "+unit+(m==="vol"&&ps?", beide Seiten gezählt":"")+(t.st?" · nur "+studio(t.st).name:P.studios.length>1?" · alle Studios zusammen":"");
   h+='<div class="chartcard"'+mg(t.ex)+"><h3>"+esc(schluesselText(key))+'</h3><p class="sub">'+esc(sub)+"</p>";
   if(pts.length>1)h+='<div class="chart" data-chart="line" tabindex="0" aria-label="'+esc(schluesselText(key)+", "+sub+". Mit den Pfeiltasten durch die Einheiten gehen.")+'">'+lineChart(pts,schluesselText(key)+", "+sub)+'<div class="tip" hidden><b></b><span></span></div></div>';
   else h+='<p class="fine">Für eine Kurve braucht es mindestens zwei Einheiten.</p>';
@@ -972,12 +1011,22 @@ const AKTION={
   "ex-edit":function(b,u){exSheet(u.exId);},
   "ex-save":function(b){saveExercise(b.dataset.id);},
   "ex-rek":function(b,u){if(!schluesselZu(u.exId).length){toast("Zu dieser Übung gibt es noch keine Einheiten.");return;}u.recEx=u.exId;go("rekord");},
-  "ex-kurve":function(b,u){const k=schluesselZu(u.exId);if(!k.length){toast("Zu dieser Übung gibt es noch keine Einheiten.");return;}u.statTab="verlauf";u.statKey=hauptSchluessel(k);go("stats");},
+  "ex-kurve":function(b,u){const k=schluesselZu(u.exId);if(!k.length){toast("Zu dieser Übung gibt es noch keine Einheiten.");return;}statZiel(hauptSchluessel(k));go("stats");},
   "stat-tab":function(b,u){u.statTab=b.dataset.v;saveLocal();render();},
+  "stat-auf":function(b,u){u.statAuf=u.statAuf===b.dataset.v?null:b.dataset.v;render();},
+  "stat-wahl":function(b,u){
+    const P=statPfad(),a=b.dataset.s,v=b.dataset.v;
+    u.statSt=P.st;u.statCat=P.cat;u.statKey=P.key;u.statBasis=curStudio();
+    if(a==="st"){u.statSt=v;u.statAuf="cat";}
+    else if(a==="cat"){u.statCat=v;u.statAuf="ex";}
+    else if(a==="ex"){if(v!==P.ex)u.statKey=v+"/";u.statAuf=statPfad().varianten.length>1?"key":null;}
+    else{u.statKey=v;u.statAuf=null;}
+    saveLocal();render();
+  },
   "stat-span":function(b,u){u.statSpan=b.dataset.v;saveLocal();render();},
   "stat-metric":function(b,u){u.statMetric=b.dataset.v;saveLocal();render();},
   "rec-open":function(b,u){u.recEx=b.dataset.id;go("rekord");},
-  "rec-kurve":function(b,u){u.statTab="verlauf";u.statKey=b.dataset.k;go("stats");},
+  "rec-kurve":function(b,u){statZiel(b.dataset.k);go("stats");},
   "ergaenzen":ergaenzen,
   "ex-toggle":function(b,u){const e=X(u.exId);if(e.aus)delete e.aus;else e.aus=true;saveStamm();render();toast(e.aus?"Ausgeblendet. In Plänen und im Verlauf bleibt die Übung erhalten.":"Wieder eingeblendet.");},
   "var-new":function(b,u){u.varPick=false;varSheet("");},
@@ -1016,8 +1065,7 @@ document.addEventListener("input",function(ev){
 });
 document.addEventListener("change",function(ev){
   const t=ev.target,u=state.ui;
-  if(t.id==="stat-key"){u.statKey=t.value;saveLocal();render();}
-  else if(t.id==="datei"&&t.files[0]){t.files[0].text().then(dateiGelesen,function(e){protokoll("Datei lesen: "+e.message);toast("Die Datei lässt sich nicht lesen.");});}
+  if(t.id==="datei"&&t.files[0]){t.files[0].text().then(dateiGelesen,function(e){protokoll("Datei lesen: "+e.message);toast("Die Datei lässt sich nicht lesen.");});}
   else if(t.id==="einheit-datum"){if(t.value&&t.value<=todayISO()){state.session.d=t.value;saveSession();render();}else t.value=state.session.d;}
   else if(t.id==="plan-code"||t.id==="plan-name"){
     const p=planById(u.planId);if(!p)return;

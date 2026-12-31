@@ -326,3 +326,17 @@ select.inp{-webkit-appearance:none;appearance:none;text-overflow:ellipsis;paddin
 .num::placeholder{color:var(--soft);opacity:.6}
 #toast.on.mit{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:0 4px 0 14px;white-space:nowrap}
 #toast button{min-height:44px;padding:0 12px;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px}
+
+/* Statistik: gestufte Auswahl der Kurve */
+.kn{display:grid;grid-template-columns:74px 1fr 24px;align-items:center;width:100%;min-height:48px;padding:0 14px;border-top:1px solid var(--rule);text-align:left}
+.kn:first-child{border-top:0}
+.baum .kn:nth-of-type(2){padding-left:32px}
+.baum .kn:nth-of-type(3){padding-left:50px}
+.baum .kn:nth-of-type(4){padding-left:68px}
+.kn span{font-size:13px;color:var(--soft)}
+.kn em{font-style:normal;font-size:20px;text-align:center;color:var(--soft)}
+.baum .chips{gap:6px;padding:4px 14px 14px}
+.baum .vchip small{font-weight:500;font-size:12px;opacity:.75}
+:root.app .baum .vchip{min-height:44px;padding:8px 12px;box-shadow:none}
+:root.app .baum .vchip[aria-pressed="false"]{background:var(--wash)}
+.pkt{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:50%;background:var(--kc)}

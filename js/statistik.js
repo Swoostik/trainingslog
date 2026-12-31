@@ -20,7 +20,7 @@ export function reihen(einheiten,variante){
       const k=reihenSchluessel(it.ex,variante(it.ex,o.vid),s.st);
       (by[k]=by[k]||[]).push(o.v);
     });});
-    Object.keys(by).forEach(function(k){(R[k]=R[k]||[]).push({d:s.d,eid:s.id,sets:by[k]});});
+    Object.keys(by).forEach(function(k){(R[k]=R[k]||[]).push({d:s.d,eid:s.id,st:s.st,sets:by[k]});});
   });
   return R;
 }
