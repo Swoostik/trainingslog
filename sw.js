@@ -1,5 +1,5 @@
 /* Hält alle Dateien der App auf dem Gerät vor. Bei jeder Änderung an der App VERSION erhöhen, sonst kommt das Update nicht an. */
-const VERSION="1.2.1";
+const VERSION="1.3.0";
 const CACHE="trainingslog-"+VERSION;
 const DATEIEN=["./","index.html","manifest.webmanifest","css/app.css","js/modus.js","js/app.js","js/basis.js","js/daten.js","js/db.js","js/katalog.js","js/statistik.js","js/diagramme.js",
   "fonts/poppins-700.woff","fonts/dmsans.woff","icons/symbol-180.png","icons/symbol-192.png","icons/symbol-512.png"];

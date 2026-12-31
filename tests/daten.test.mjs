@@ -63,3 +63,18 @@ test("Freie Einheit ohne Plan übersteht die Sicherung und steht in der CSV",()=
   assert.deepEqual(p.fehler,[]);assert.ok(p.ok);
   assert.ok(csvBauen(d).includes("Frei"));
 });
+test("Strecke und Höhenmeter: Sicherung, Volumen, CSV, alte Version lesbar",()=>{
+  const d=beispiel();
+  d.uebungen.push({id:"laufen",name:"Laufen",cat:"Cardio",kind:"min",variants:[{id:"lb",name:"Laufband",eq:"cardio",wt:"",step:1}]});
+  const satz=(id,v)=>({id,v,vid:"lb",ger:null});
+  d.einheiten[0].items.push({ex:"laufen",vid:"lb",ord:3,note:"",sets:[satz("k1",[10]),satz("k2",[12,1.85]),satz("k3",[20,null,150])]});
+  const bau=()=>JSON.parse(JSON.stringify(sicherungBauen(d,"1")));
+  const p=sicherungPruefen(bau());
+  assert.deepEqual(p.fehler,[]);assert.equal(p.zahlen.volumen,245);
+  const Z=csvBauen(d).trim().split("\r\n");
+  assert.ok(Z.every(z=>z.split(";").length===CSV_SPALTEN.length||z.includes('"')));
+  assert.ok(Z.some(z=>z.endsWith(";1,85;")));assert.ok(Z.some(z=>z.endsWith(";;150")));
+  const alt=bau();alt.version=1;assert.ok(sicherungPruefen(alt).ok);
+  for(const v of [[null,2],[10,-1],[10,1,2,3],["10"],[]]){const o=bau();o.daten.einheiten[0].items[2].sets[0].v=v;assert.equal(sicherungPruefen(o).ok,false,JSON.stringify(v));}
+  assert.equal(fmtSet("min",[20,2.5,150]).replace(/\u00a0/g," "),"20 min · 2,5 km · 150 hm");assert.equal(fmtSet("min",[20,null,150]).replace(/\u00a0/g," "),"20 min · 150 hm");
+});

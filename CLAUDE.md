@@ -12,7 +12,7 @@
 
 ## Datenmodell
 
-- Korn ist der Satz: `{id, v, vid, ger, w, t}`. `v` ist `[kg, Wdh]` oder ein einzelner Wert, `vid` die Variante, `w` Aufwärmsatz, `t` Zeitstempel.
+- Korn ist der Satz: `{id, v, vid, ger, w, t}`. `v` ist `[kg, Wdh]` oder ein einzelner Wert, bei Dauer auch `[min, km, hm]` (km und hm freiwillig, km darf `null` sein), `vid` die Variante, `w` Aufwärmsatz, `t` Zeitstempel.
 - `ger` verweist auf `geraete` (Gerät je Studio, etwa Kabelturm oder Dual-Kabelturm). Das Feld ist angelegt und noch leer, die Auswahl fehlt noch.
 - Kabelzug, Maschine und Multipresse sind nur innerhalb eines Studios vergleichbar (`EQ_LOCAL`), freie Gewichte überall.
 - Neue Schlüssel sind UUIDs. Übungen aus dem Katalog behalten den Katalogschlüssel.

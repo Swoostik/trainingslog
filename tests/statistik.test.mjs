@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {reihen,rekorde,neueRekorde,kennzahl,zeitraum,schluesselTeile} from "../js/statistik.js";
+import {reihen,rekorde,neueRekorde,kennzahl,zeitraum,schluesselTeile,kennzahlen} from "../js/statistik.js";
 import {zusammenfuehren} from "../js/daten.js";
 const V={kh:{id:"kh",eq:"hantel"},m:{id:"m",eq:"maschine"}},va=(e,v)=>V[v];
 const E=(id,d,st,vid,...v)=>({id,d,st,start:0,items:[{ex:"x",vid,sets:v.map(a=>a.w?{v:a.v,vid,w:true}:{v:a,vid})}]});
@@ -35,4 +35,12 @@ test("Ergänzen behält Eigenes und fügt nur Fehlendes hinzu, auch mehrfach",()
   const x=(ts,note)=>b([],[{id:"1",herkunft:"excel",ts,note}]);
   assert.equal(zusammenfuehren(x(0,"alt"),x(0,"frisch")).daten.einheiten[0].note,"frisch");assert.equal(zusammenfuehren(x(5,"meins"),x(0,"frisch")).daten.einheiten[0].note,"meins");
   assert.equal(zusammenfuehren(m.daten,alt).neu.einheiten,0);assert.equal(alt.uebungen[0].variants.length,1);
+});
+test("Strecke und Höhenmeter je Einheit",()=>{
+  const R=[{d:"2026-01-01",sets:[[10]]},{d:"2026-01-02",sets:[[10,1.5],[5,.7,40]]},{d:"2026-01-03",sets:[[30,2]]}];
+  assert.deepEqual(kennzahlen("min",R).map(k=>k[0]),["top","summe","km","hm"]);
+  assert.deepEqual(kennzahlen("min",[R[0]]).map(k=>k[0]),["top","summe"]);
+  assert.equal(kennzahl("min","km",R[0].sets),null);assert.equal(kennzahl("min","km",R[1].sets),2.2);
+  const r=rekorde(R,"min",false);
+  assert.deepEqual(r.km,{x:2.2,d:"2026-01-02"});assert.deepEqual(r.hm,{x:40,d:"2026-01-02"});assert.equal(r.top.v[0],30);
 });

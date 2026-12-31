@@ -1,5 +1,5 @@
 /* Oberfläche und Zustand der App. Datenbank: db.js, Sicherung und CSV: daten.js, Katalog: katalog.js. */
-import {WT,KINDS,UNIT,STEPS,EQS,EQ_LOCAL,EQ_DEF,VAR_DEF,CATS,CHEV,clone,esc,nf,uid,parseNum,iso,todayISO,dt,dNum,dShort,dFull,daysSince,agoText,norm,hit,clock,sign,plural,fmtSet,fmtSets,icon} from "./basis.js";
+import {WT,KINDS,UNIT,STEPS,EQS,EQ_LOCAL,EQ_DEF,VAR_DEF,CATS,CHEV,clone,esc,nf,uid,parseNum,iso,todayISO,dt,dNum,dShort,dFull,daysSince,agoText,norm,hit,clock,sign,plural,fmtSet,fmtSets,zusatz,kuerzen,icon} from "./basis.js";
 import {KAT,KATX} from "./katalog.js";
 import * as db from "./db.js";
 import {sicherungBauen,sicherungPruefen,zaehlen,csvBauen,dateinamen,zusammenfuehren} from "./daten.js";
@@ -80,7 +80,10 @@ function fields(it){
   if(kind==="wr")return [{id:"feld-gewicht",lab:"Gewicht in kg",step:v.step,mode:"decimal"},{id:"feld-wdh",lab:"Wiederholungen",step:1,mode:"decimal"}];
   if(kind==="r")return [{id:"feld-wdh",lab:"Wiederholungen",step:v.step||1,mode:"decimal"}];
   if(kind==="s")return [{id:"feld-zeit",lab:"Zeit in Sekunden",step:v.step||5,mode:"numeric"}];
-  return [{id:"feld-zeit",lab:"Dauer in Minuten",step:v.step||1,mode:"decimal"}];
+  const z=zusatz(it.ex),F=[{id:"feld-zeit",lab:"Dauer in Minuten",step:v.step||1,mode:"decimal"}];
+  if(z.indexOf("km")>=0)F.push({id:"feld-km",lab:"Strecke in km",step:.1,mode:"decimal",opt:true});
+  if(z.indexOf("hm")>=0)F.push({id:"feld-hm",lab:"Höhenmeter",step:10,mode:"numeric",opt:true});
+  return F;
 }
 
 /* ---------- Katalog ---------- */
@@ -129,7 +132,12 @@ function zuletztVariante(ex){
   }
   return sonst;
 }
+/* Strecke und Höhenmeter werden nie vorbelegt: Sie sind Messwerte, ein übernommener Wert vom letzten Mal wäre schlicht falsch. */
 function prefill(it,idx){
+  const v=vorgabe(it,idx);
+  return kindOf(it.ex,it.vid)==="min"&&!(idx<it.sets.length)?v.slice(0,1):v;
+}
+function vorgabe(it,idx){
   const kind=kindOf(it.ex,it.vid);
   if(idx<it.sets.length&&it.sets[idx].vid===it.vid)return it.sets[idx].v.slice();
   const L=last(it.ex,it.vid,state.session.st),same=it.sets.filter(function(s){return s.vid===it.vid;});
@@ -255,14 +263,14 @@ function vExercise(){
     if(i===sel)h+='<div class="sr now"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h" id="mirror"></span></div>';
     else if(i<n){
       const o=it.sets[i];
-      h+='<button class="sr saved'+(inked===i?" inked":"")+'" data-a="edit" data-i="'+i+'" aria-label="Satz '+(i+1)+' ändern"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h">'+esc(fmtO(it.ex,o))+(o.w?" "+aw:"")+(pr.indexOf(i)>=0?" "+RK:"")+(o.vid!==it.vid?" <small>"+esc(va(it.ex,o.vid).name)+"</small>":"")+"</span></button>";
+      h+='<div class="srw"><button class="sr saved'+(inked===i?" inked":"")+'" data-a="edit" data-i="'+i+'" aria-label="Satz '+(i+1)+' ändern"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h">'+esc(fmtO(it.ex,o))+(o.w?" "+aw:"")+(pr.indexOf(i)>=0?" "+RK:"")+(o.vid!==it.vid?" <small>"+esc(va(it.ex,o.vid).name)+"</small>":"")+'</span></button><button class="weg" data-a="set-weg" data-i="'+i+'" aria-label="Satz '+(i+1)+' entfernen"><span aria-hidden="true">×</span></button></div>';
     }else h+='<div class="sr"><span class="n">'+(i+1)+'</span><span class="z">'+z+'</span><span class="h"></span></div>';
   }
   h+="</div>";
   if(L&&L.other)h+='<p class="meta">Die Werte von zuletzt stammen aus '+esc(studio(L.st).name)+". Für "+esc(studio(s.st).name)+" gibt es bei dieser Variante noch keine.</p>";
   const d=prefill(it,sel),F=fields(it);
-  h+='<div class="ed'+(F.length===2?" two":"")+'">'+F.map(function(f,k){
-    return '<div class="fld"><label for="'+f.id+'">'+esc(f.lab)+'</label><input class="num" id="'+f.id+'" type="text" inputmode="'+f.mode+'" autocomplete="off" value="'+esc(ohnePunkt(d[k]))+'"><div class="steps"><button class="st" data-a="step" data-f="'+f.id+'" data-d="-1" aria-label="'+esc(f.lab)+" um "+nf(f.step)+' verringern">−</button><button class="st" data-a="step" data-f="'+f.id+'" data-d="1" aria-label="'+esc(f.lab)+" um "+nf(f.step)+' erhöhen">+</button></div></div>';
+  h+='<div class="ed'+(F.length===2?" two":F.length===3?" two drei":"")+'">'+F.map(function(f,k){
+    return '<div class="fld"><label for="'+f.id+'">'+esc(f.lab)+'</label><input class="num" id="'+f.id+'" type="text" inputmode="'+f.mode+'" autocomplete="off"'+(f.opt?' placeholder="–"':"")+' value="'+(d[k]==null?"":esc(ohnePunkt(d[k])))+'"><div class="steps"><button class="st" data-a="step" data-f="'+f.id+'" data-d="-1" aria-label="'+esc(f.lab)+" um "+nf(f.step)+' verringern">−</button><button class="st" data-a="step" data-f="'+f.id+'" data-d="1" aria-label="'+esc(f.lab)+" um "+nf(f.step)+' erhöhen">+</button></div></div>';
   }).join("")+"</div>";
   h+='<div class="unter"><p class="pause" id="pause"></p><label class="chk" for="warm"><input type="checkbox" id="warm"'+(warmVorgabe(it,sel)?" checked":"")+"> Aufwärmsatz</label></div>";
   if(state.edit!=null)h+='<div class="links"><button class="lnk" data-a="del">Satz '+(sel+1)+' löschen</button><button class="lnk" data-a="edit-cancel">Abbrechen</button></div>';
@@ -366,8 +374,8 @@ function statHaeufigkeit(){
 function statKurve(){
   const u=state.ui,R=werte().reihen,keys=Object.keys(R).sort(function(a,b){return schluesselText(a).localeCompare(schluesselText(b),"de");});
   if(!keys.length)return '<div class="card pad"><p>Noch keine Sätze zum Auswerten.</p></div>';
-  const key=keys.indexOf(u.statKey)>=0?u.statKey:hauptSchluessel(keys),t=schluesselTeile(key),kind=kindOf(t.ex,t.vid),v=va(t.ex,t.vid),ps=v.wt==="pro Seite",defs=kennzahlen(kind);
-  const def=defs.find(function(d){return d[0]===u.statMetric;})||defs[0],m=def[0],unit=UNIT[kind];
+  const key=keys.indexOf(u.statKey)>=0?u.statKey:hauptSchluessel(keys),t=schluesselTeile(key),kind=kindOf(t.ex,t.vid),v=va(t.ex,t.vid),ps=v.wt==="pro Seite",defs=kennzahlen(kind,R[key]);
+  const def=defs.find(function(d){return d[0]===u.statMetric;})||defs[0],m=def[0],unit=def[3]||UNIT[kind];
   const pts=R[key].map(function(e){return {d:e.d,t:dt(e.d).getTime(),v:kennzahl(kind,m,e.sets,ps),sets:e.sets};}).filter(function(a){return a.v!=null;});
   pts.forEach(function(a){a.vt=nf(a.v)+" "+unit;a.tip=dFull(a.d)+": "+fmtSets(kind,a.sets);});
   diagramm.line=pts;
@@ -419,6 +427,8 @@ function rekordKarte(k){
     const L={r:["Meiste Wiederholungen in einem Satz","Meiste Wiederholungen in einer Einheit"],s:["Längste Zeit","Längste Zeit in einer Einheit"],min:["Längste Dauer","Längste Dauer in einer Einheit"]}[R.kind];
     h+=z(L[0],nf(R.top.v[0])+" <small>"+unit+"</small>",wann(R.top.d));
     if(R.summe.x>R.top.v[0])h+=z(L[1],nf(R.summe.x)+" <small>"+unit+"</small>","am "+dFull(R.summe.d));
+    if(R.km)h+=z("Weiteste Strecke in einer Einheit",nf(R.km.x)+" <small>km</small>","am "+dFull(R.km.d));
+    if(R.hm)h+=z("Meiste Höhenmeter in einer Einheit",nf(R.hm.x)+" <small>hm</small>","am "+dFull(R.hm.d));
   }
   if(R.schritte.length>1)h+='<details class="tv"><summary>Rekordverlauf, '+R.schritte.length+' Schritte</summary><table class="tb"><thead><tr><th>Datum</th><th class="r">'+(R.kind==="wr"?"Satz":"Wert")+"</th></tr></thead><tbody>"+R.schritte.slice().reverse().map(function(s){return "<tr><td>"+dFull(s.d)+'</td><td class="r">'+esc(fmtSet(R.kind,s.v))+"</td></tr>";}).join("")+"</tbody></table></details>";
   if(R.n>1)h+='<div class="cft"><button class="lnk" data-a="rec-kurve" data-k="'+esc(k)+'">Als Kurve zeigen</button></div>';
@@ -729,11 +739,19 @@ function studioEditSheet(){
 function ohnePunkt(n){return nf(n).replace(/\./g,"");}
 function step(fid,dir){
   const el=$("#"+fid),f=fields(cur()).find(function(x){return x.id===fid;});
-  let n=parseNum(el.value);if(n==null)n=0;
+  let n=parseNum(el.value);
+  /* Leeres Zusatzfeld: die Tasten beginnen beim Wert vom letzten Mal */
+  if(n==null&&f.opt){const it=cur(),L=last(it.ex,it.vid,state.session.st),w=L&&L.sets[0][fid==="feld-km"?1:2];if(w){el.value=ohnePunkt(w);updateMirror();return;}}
+  if(n==null)n=0;
   el.value=ohnePunkt(Math.max(0,Math.round((n+dir*f.step)*100)/100));
   updateMirror();
 }
-function readDraft(it){return fields(it).map(function(f){return parseNum($("#"+f.id).value);});}
+/* null: leer oder keine Zahl. Leere Zusatzfelder sind erlaubt, unlesbare Eingaben nie, damit nichts stillschweigend verloren geht. */
+function readDraft(it){
+  let ok=true;
+  const w=fields(it).map(function(f){const t=$("#"+f.id).value,n=parseNum(t);if(n==null&&!(f.opt&&!t.trim()))ok=false;return n;});
+  return ok?(kindOf(it.ex,it.vid)==="min"?kuerzen(w):w):null;
+}
 function saveVariant(vid){
   const e=X(state.ui.exId),name=$("#var-name").value.trim(),stepV=parseNum($("#var-step").value),ausEl=$("#var-aus"),aus=!!(ausEl&&ausEl.checked);
   let v=vid?e.variants.find(function(x){return x.id===vid;}):null;
@@ -760,10 +778,11 @@ function saveExercise(id){
   state.ui.exId=nid;saveStamm();closeSheet();go("exDetail");
   toast("Übung angelegt. Varianten und Schrittweite lassen sich jetzt anpassen.");
 }
-function go(view){state.view=view;saveLocal();render();}
-function toast(msg){
-  const t=$("#toast");t.textContent=msg;t.classList.add("on");
-  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("on");},2200);
+function go(view){if(entfernt){entfernt=null;$("#toast").classList.remove("on","mit");}state.view=view;saveLocal();render();}
+function toast(msg,zurueck){
+  const t=$("#toast");t.textContent=msg;t.classList.add("on");t.classList.toggle("mit",!!zurueck);entfernt=null;
+  if(zurueck){const b=document.createElement("button");b.dataset.a="zurueck";b.textContent="Rückgängig";t.appendChild(b);}
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("on","mit");},zurueck?6000:2200);
 }
 function setStudio(id){
   if(!state.session||!state.session.alt)state.ui.studioId=id;
@@ -782,11 +801,11 @@ function startPlan(id){
 function updateMirror(){
   const m=$("#mirror");if(!m)return;
   const it=cur(),v=readDraft(it);
-  m.textContent=v.some(function(x){return x==null;})?"…":fmtSet(kindOf(it.ex,it.vid),v);
+  m.textContent=!v?"…":fmtSet(kindOf(it.ex,it.vid),v);
 }
 function saveSet(){
   const it=cur(),v=readDraft(it),s=state.session,warm=$("#warm").checked;
-  if(v.some(function(x){return x==null;})){toast("Bitte in jedes Feld eine Zahl eintragen.");return;}
+  if(!v){toast("Bitte in jedes Feld eine Zahl eintragen.");return;}
   const kind=kindOf(it.ex,it.vid);
   if(v[kind==="wr"?1:0]===0){toast(kind==="wr"||kind==="r"?"Ein Satz braucht mindestens eine Wiederholung.":"Die Zeit muss größer als 0 sein.");return;}
   let nr;const neu=state.edit==null;
@@ -805,6 +824,16 @@ function saveSet(){
   const pr=rekordSaetze(it).indexOf(nr-1)>=0,txt=fmtSet(kind,v);
   saveSession().then(function(ok){if(ok)toast(pr?"Neuer Rekord: "+txt:"Satz "+nr+(neu?" gespeichert.":" geändert."));});
   render();inked=null;
+}
+/* Entfernen wirkt sofort und lässt sich ein paar Sekunden lang zurücknehmen, das ist im Training schneller als eine Rückfrage. */
+let entfernt=null;
+function satzWeg(i){
+  const it=cur(),o=it.sets[i];if(!o)return;
+  const w={sid:state.session.id,cur:state.cur,ex:it.ex,i:i,o:o,ord:it.ord,status:it.status};
+  it.sets.splice(i,1);state.edit=null;
+  if(!it.sets.length){it.ord=null;it.status="open";}
+  saveSession().then(function(ok){if(ok){toast("Satz "+(i+1)+" entfernt.",true);entfernt=w;}});
+  render();
 }
 function schliessen(view){state.session=null;state.cur=null;state.edit=null;go(view);}
 function endSession(){
@@ -865,7 +894,15 @@ const AKTION={
   "save":saveSet,
   "edit":function(b){state.edit=+b.dataset.i;cur().vid=cur().sets[state.edit].vid;render();},
   "edit-cancel":function(){state.edit=null;render();},
-  "del":function(){const it=cur();it.sets.splice(state.edit,1);state.edit=null;if(!it.sets.length){it.ord=null;it.status="open";}saveSession();render();toast("Satz gelöscht.");},
+  "del":function(){satzWeg(state.edit);},
+  "set-weg":function(b){satzWeg(+b.dataset.i);},
+  "zurueck":function(){
+    const w=entfernt;entfernt=null;$("#toast").classList.remove("on","mit");
+    if(!w||!state.session||state.session.id!==w.sid)return;
+    const it=state.session.items[w.cur];if(!it||it.ex!==w.ex)return;
+    it.sets.splice(w.i,0,w.o);it.ord=w.ord;it.status=w.status;state.edit=null;
+    saveSession().then(function(ok){if(ok)toast("Satz ist wieder da.");});render();
+  },
   "done":function(){const it=cur();if(it.sets.length)it.status="done";state.edit=null;saveSession();go("session");},
   "skip":function(){cur().status="skipped";saveSession();go("session");},
   "unskip":function(){cur().status="open";saveSession();render();},

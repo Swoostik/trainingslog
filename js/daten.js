@@ -2,7 +2,7 @@
 import {EQS,KINDS,iso,pad} from "./basis.js";
 
 export const FORMAT="trainingslog-sicherung";
-export const FORMAT_VERSION=1;
+export const FORMAT_VERSION=2; /* 2: Dauer-Sätze dürfen Strecke und Höhenmeter tragen. Version 1 bleibt lesbar. */
 export const BESTAND=["uebungen","plaene","studios","geraete","einheiten"];
 
 /* Vollständige Sicherung. daten enthält je Bestand eine Liste, dazu die laufende Einheit. */
@@ -65,7 +65,9 @@ export function sicherungPruefen(o){
       it.sets.forEach(function(o){
         const k=vars[it.ex][o.vid];
         if(!k){fehler(wo+": Satz mit unbekannter Variante");return;}
-        if(!Array.isArray(o.v)||o.v.length!==(k==="wr"?2:1)||!o.v.every(function(n){return typeof n==="number"&&isFinite(n)&&n>=0;}))fehler(wo+": ungültige Satzwerte bei "+it.ex);
+        const zahl=function(n){return typeof n==="number"&&isFinite(n)&&n>=0;};
+        const laenge=Array.isArray(o.v)&&(k==="wr"?o.v.length===2:k==="min"?o.v.length>=1&&o.v.length<=3:o.v.length===1);
+        if(!laenge||!o.v.every(function(n,i){return zahl(n)||(k==="min"&&i>0&&n===null);}))fehler(wo+": ungültige Satzwerte bei "+it.ex);
         if(o.ger!=null&&!ids.geraete.has(o.ger))fehler(wo+": Satz mit unbekanntem Gerät");
       });
     });
@@ -96,15 +98,17 @@ export function zusammenfuehren(alt,dazu){
 }
 export function zaehlen(d){
   let saetze=0,volumen=0,letzte="";
+  const art={};
+  d.uebungen.forEach(function(e){e.variants.forEach(function(v){art[e.id+"/"+v.id]=v.k||e.kind;});});
   d.einheiten.forEach(function(s){
     if(s.d>letzte)letzte=s.d;
-    s.items.forEach(function(it){it.sets.forEach(function(o){saetze++;if(o.v.length===2)volumen+=o.v[0]*o.v[1];});});
+    s.items.forEach(function(it){it.sets.forEach(function(o){saetze++;if(art[it.ex+"/"+o.vid]==="wr")volumen+=o.v[0]*o.v[1];});});
   });
   return {uebungen:d.uebungen.length,plaene:d.plaene.length,studios:d.studios.length,einheiten:d.einheiten.length,saetze:saetze,volumen:Math.round(volumen*100)/100,letzte:letzte};
 }
 
 /* CSV für Excel und Power BI: eine Zeile je Satz, Semikolon, Dezimalkomma, UTF-8 mit BOM */
-export const CSV_SPALTEN=["Satz_ID","Einheit_ID","Datum","Trainingstag","Studio","Reihenfolge","Uebung_ID","Uebung","Kategorie","Variante_ID","Variante","Geraet","Geraet_im_Studio","Messart","Satz_Nr","Satzart","Gewicht_kg","Gewichtstyp","Wiederholungen","Dauer_s","Dauer_min","Uhrzeit","Notiz_Uebung","Notiz_Einheit","Herkunft"];
+export const CSV_SPALTEN=["Satz_ID","Einheit_ID","Datum","Trainingstag","Studio","Reihenfolge","Uebung_ID","Uebung","Kategorie","Variante_ID","Variante","Geraet","Geraet_im_Studio","Messart","Satz_Nr","Satzart","Gewicht_kg","Gewichtstyp","Wiederholungen","Dauer_s","Dauer_min","Uhrzeit","Notiz_Uebung","Notiz_Einheit","Herkunft","Strecke_km","Hoehenmeter"];
 function feld(x){
   if(x==null||x==="")return "";
   if(typeof x==="number")return String(Math.round(x*100)/100).replace(".",",");
@@ -125,7 +129,7 @@ export function csvBauen(d){
         const v=e.variants.find(function(x){return x.id===o.vid;}),k=v.k||e.kind,t=o.t?new Date(o.t):null;
         Z.push([o.id,s.id,s.d,s.code,S[s.st].name,it.ord,e.id,e.name,e.cat,v.id,v.name,Q[v.eq],o.ger?G[o.ger].name:"",KINDS[k],i+1,o.w?"Aufwärmen":"Arbeit",
           k==="wr"?o.v[0]:"",k==="wr"?(v.wt||"gesamt"):"",k==="wr"?o.v[1]:k==="r"?o.v[0]:"",k==="s"?o.v[0]:"",k==="min"?o.v[0]:"",
-          t?pad(t.getHours())+":"+pad(t.getMinutes()):"",it.note||"",s.note||"",s.herkunft==="excel"?"Excel":"App"].map(feld).join(";"));
+          t?pad(t.getHours())+":"+pad(t.getMinutes()):"",it.note||"",s.note||"",s.herkunft==="excel"?"Excel":"App",k==="min"?o.v[1]:"",k==="min"?o.v[2]:""].map(feld).join(";"));
       });
     });
   });

@@ -28,7 +28,7 @@ export function reihen(einheiten,variante){
 /* Rekorde einer Reihe. top: schwerster Satz (bei gleichem Gewicht mehr Wiederholungen), Datum des ersten Erreichens.
    erst: wann das Rekordgewicht zum ersten Mal bewegt wurde. schritte: je Einheit höchstens ein Schritt. */
 export function rekorde(reihe,kind,proSeite){
-  const R={kind:kind,n:reihe.length,top:null,erst:null,e1:null,vol:null,summe:null,schritte:[]};
+  const R={kind:kind,n:reihe.length,top:null,erst:null,e1:null,vol:null,summe:null,km:null,hm:null,schritte:[]};
   reihe.forEach(function(e){
     let tag=null,tot=0;
     e.sets.forEach(function(s){
@@ -37,6 +37,7 @@ export function rekorde(reihe,kind,proSeite){
       if(kind==="wr"){const x=e1rm(s);if(!R.e1||x>R.e1.x)R.e1={x:x,v:s,d:e.d};tot+=s[0]*s[1];}else tot+=s[0];
     });
     if(!tag)return;
+    if(kind==="min")["km","hm"].forEach(function(m){const x=kennzahl(kind,m,e.sets);if(x!=null&&(!R[m]||x>R[m].x))R[m]={x:x,d:e.d};});
     if(besser(kind,tag,R.top&&R.top.v)){
       if(!R.top||tag[0]>R.top.v[0])R.erst=e.d;
       R.top={v:tag,d:e.d};R.schritte.push({d:e.d,v:tag});
@@ -58,7 +59,12 @@ export function neueRekorde(sets,schluessel,kindVon,R){
   return aus;
 }
 
-export function kennzahlen(kind){
+/* Strecke und Höhenmeter erscheinen erst, wenn die Reihe solche Werte enthält */
+export function kennzahlen(kind,reihe){
+  if(kind==="min"){
+    const hat=function(i){return (reihe||[]).some(function(e){return e.sets.some(function(s){return s[i]!=null;});});};
+    return [["top","Dauer","Längste Dauer"],["summe","Summe","Dauer zusammen"]].concat(hat(1)?[["km","Strecke","Strecke zusammen","km"]]:[],hat(2)?[["hm","Höhe","Höhenmeter zusammen","hm"]]:[]);
+  }
   return kind==="wr"?[["top","Gewicht","Höchstes Gewicht"],["e1","Maximalkraft","Geschätzte Maximalkraft"],["vol","Volumen","Volumen"]]:[["top","Bestwert","Bester Wert"],["summe","Summe","Summe"]];
 }
 export function kennzahl(kind,m,sets,proSeite){
@@ -66,6 +72,10 @@ export function kennzahl(kind,m,sets,proSeite){
   if(!ok.length)return null;
   if(m==="e1")return Math.max.apply(null,ok.map(e1rm));
   if(m==="vol")return Math.round(ok.reduce(function(a,s){return a+s[0]*s[1];},0)*(proSeite?2:1));
+  if(m==="km"||m==="hm"){
+    const i=m==="km"?1:2,w=ok.filter(function(s){return s[i]!=null;});
+    return w.length?Math.round(w.reduce(function(a,s){return a+s[i];},0)*100)/100:null;
+  }
   if(m==="summe")return Math.round(ok.reduce(function(a,s){return a+s[0];},0)*100)/100;
   return Math.max.apply(null,ok.map(function(s){return s[0];}));
 }

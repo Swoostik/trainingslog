@@ -316,3 +316,13 @@ select.inp{-webkit-appearance:none;appearance:none;text-overflow:ellipsis;paddin
 :root.app[data-modus="dunkel"] .seg button[aria-pressed="true"]{background:var(--print);color:#000000}
 :root.app[data-modus="dunkel"] .sh{border-top:1px solid var(--rule)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Satz entfernen, Zusatzfelder für Strecke und Höhenmeter, Hinweis mit Rückgängig */
+:root .sr{padding-right:48px}
+.srw{position:relative}
+.weg{position:absolute;top:0;right:0;width:48px;height:100%;min-height:44px;display:grid;place-items:center;color:var(--soft);font:400 24px/1 var(--f-display)}
+.weg:active{color:var(--print)}
+.ed.drei .fld:first-child{grid-column:1/-1}
+.num::placeholder{color:var(--soft);opacity:.6}
+#toast.on.mit{pointer-events:auto;display:flex;align-items:center;gap:6px;padding:0 4px 0 14px;white-space:nowrap}
+#toast button{min-height:44px;padding:0 12px;color:inherit;font:inherit;text-decoration:underline;text-underline-offset:3px}

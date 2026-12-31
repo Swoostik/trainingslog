@@ -54,9 +54,18 @@ function fmtSet(kind,v){
   if(kind==="wr")return nf(v[0])+" × "+nf(v[1]);
   if(kind==="r")return nf(v[0])+" Wdh.";
   if(kind==="s")return nf(v[0])+" s";
-  return nf(v[0])+" min";
+  return nf(v[0])+"\u00a0min"+(v[1]!=null?" · "+nf(v[1])+"\u00a0km":"")+(v[2]!=null?" · "+nf(v[2])+"\u00a0hm":"");
+}
+/* Dauer-Übungen dürfen freiwillig Strecke und Höhenmeter tragen: v ist [min], [min, km] oder [min, km, hm], km darf dabei null sein. */
+const ZUSATZ={incline:["km","hm"],laufen:["km"],crosstrainer:["km"],ergometer:["km"],rudergeraet:["km"],stepper:[],seilspringen:[]};
+function zusatz(ex){return ZUSATZ[ex]||["km"];}
+/* Leere und 0-Werte am Ende weglassen, damit „keine Angabe“ überall gleich aussieht */
+function kuerzen(v){
+  const w=v.map(function(x,i){return i&&!x?null:x;});
+  while(w.length>1&&w[w.length-1]==null)w.pop();
+  return w;
 }
 function fmtSets(kind,sets){return sets.map(function(v){return fmtSet(kind,v);}).join(" · ");}
 function icon(k){return '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICON[k]||ICON.maschine)+"</svg>";}
 function uid(){return crypto.randomUUID();}
-export {WT,KINDS,UNIT,STEPS,EQS,EQ_LOCAL,EQ_DEF,VAR_DEF,CATS,CHEV,pad,clone,esc,nf,uid,parseNum,iso,dt,todayISO,dNum,dShort,dFull,daysSince,agoText,norm,hit,clock,sign,plural,fmtSet,fmtSets,icon};
+export {WT,KINDS,UNIT,STEPS,EQS,EQ_LOCAL,EQ_DEF,VAR_DEF,CATS,CHEV,pad,clone,esc,nf,uid,parseNum,iso,dt,todayISO,dNum,dShort,dFull,daysSince,agoText,norm,hit,clock,sign,plural,fmtSet,fmtSets,zusatz,kuerzen,icon};
